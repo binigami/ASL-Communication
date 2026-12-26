@@ -40,7 +40,7 @@
 | `pubspec.yaml` SDK constraint | `sdk: ^3.13.4` |
 | Flutter SDK constraint | *not declared* (only the Dart `sdk:` bound exists) |
 | `flutter analyze` | **No issues found!** — exit code 0 |
-| `flutter test` | **All tests passed!** — 187 tests, exit code 0 |
+| `flutter test` | **All tests passed!** — 211 tests, exit code 0 |
 | `flutter build apk --debug` | **✓ Built build/app/outputs/flutter-apk/app-debug.apk** |
 | Lints | `package:flutter_lints/flutter.yaml`, no rule overrides |
 | Analyzer excludes | `build/`, `android/`, `ios/`, `web/`, `windows/`, `macos/`, `linux/` |
@@ -54,28 +54,28 @@ with `tester.ensureVisible()` the way a real user reaches them.
 
 | Area | Files | Lines |
 | --- | --- | --- |
-| `lib/` | 79 Dart files | 13,362 |
-| `test/` | 14 test files + 1 helper | 4,389 |
+| `lib/` | 85 Dart files | 14,970 |
+| `test/` | 18 test files + 3 helpers (`test_helpers`, `platform_fakes`, `flutter_test_config`) | 4,939 |
 
 ---
 
 ## 3. Dependencies — Current Reality
 
-One third-party package, added in Phase 1:
+Six third-party packages: one from Phase 1, five from Phase 2.
 
 ```yaml
-name: final_project
-description: "ASL Coms - an American Sign Language translation and accessibility app."
-publish_to: 'none'
-version: 0.1.0+1
-
 environment:
   sdk: ^3.13.4
 
 dependencies:
   flutter:
     sdk: flutter
-  shared_preferences: ^2.3.2   # resolves to 2.5.6
+  shared_preferences: ^2.3.2   # 2.5.6 — Phase 1 persistence
+  camera: ^0.12.2              # 0.12.2 — live preview + frame stream (CameraX on Android)
+  flutter_litert: ^4.5.0       # 4.5.0 — LiteRT (TFLite) inference, IsolateInterpreter
+  flutter_tts: ^4.2.5          # 4.2.5 — Speak / Read aloud
+  speech_to_text: ^7.5.0       # 7.5.0 — reply microphone on Translate
+  permission_handler: ^13.1.1  # 13.1.1 — camera permission + Open settings
 
 dev_dependencies:
   flutter_test:
@@ -84,14 +84,20 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/models/
 ```
 
-Notes:
+`assets/models/` holds:
 
-- There is still **no `assets:` section**. No image, model, or font file is bundled;
-  the TFLite models and their label files arrive in Phases 2 and 3.
-- `camera`, `flutter_litert`, `flutter_tts`, `speech_to_text`, `web_socket_channel`,
-  `flutter_webrtc`, `url_launcher`, `vibration` and any torch plugin are **still absent**.
+| File | What it is |
+| --- | --- |
+| `asl_fingerspelling_mobilenet_v2.tflite` | 9 MB MobileNetV2 fingerspelling classifier. Input `1×160×160×3` float32 RGB 0–255 (it rescales itself), output `1×28` softmax. |
+| `asl_labels.txt` | 28 labels in output order: `A`–`Z`, `del`, `space` |
+| `LICENSE_model.txt` | Source ([priyanka-maz/sign-language-detection](https://github.com/priyanka-maz/sign-language-detection), MIT) and the MIT notice |
+
+Still absent: `web_socket_channel`, `flutter_webrtc`, `url_launcher`, a vibration and a
+torch plugin, a microphone-stream plugin, and the YAMNet model (Phases 3–5).
 
 ---
 
@@ -103,7 +109,7 @@ Notes:
 | --- | --- | --- |
 | `namespace` | `com.group18.asl_coms` | |
 | `applicationId` | `com.group18.asl_coms` | |
-| `compileSdk` | `flutter.compileSdkVersion` | merges to 36 |
+| `compileSdk` | **`37`** (Phase 2) | `permission_handler_android` 14 requires it; does not change which phones run the app |
 | `minSdk` | **`24`** (pinned in Phase 1) | required by `flutter_webrtc` and the TFLite runtime |
 | `targetSdk` | `flutter.targetSdkVersion` | merges to 36 |
 | `ndkVersion` | `flutter.ndkVersion` | pin once TFLite lands |
@@ -122,6 +128,10 @@ Notes:
 - **`<queries>`**: the stock `PROCESS_TEXT` entry plus `DIAL` (`tel:`), `VIEW` (`sms:`)
   and `SENDTO` (`smsto:`), which Android 11 and newer need before the SOS page can hand
   a number to the dialler or the messaging app in Phase 4.
+- Phase 2 added `<queries>` for `android.intent.action.TTS_SERVICE` (flutter_tts) and
+  `android.speech.RecognitionService` (speech_to_text), and removes the camera plugin's
+  `WRITE_EXTERNAL_STORAGE` / `READ_EXTERNAL_STORAGE` with `tools:node="remove"`, because
+  the app never saves a picture.
 - Phase 5 will additionally need `MODIFY_AUDIO_SETTINGS` and `ACCESS_NETWORK_STATE`
   for `flutter_webrtc`. They are deliberately **not** declared yet, so the app never
   asks for a permission it does not use.
@@ -132,7 +142,11 @@ Notes:
 `build/app/intermediates/merged_manifests/debug/.../AndroidManifest.xml` confirms:
 `android:label="ASL Coms"`, `android:minSdkVersion="24"`, `android:targetSdkVersion="36"`,
 and all five permissions. (`DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` also appears —
-AndroidX adds that one itself.)
+AndroidX adds that one itself.) After Phase 2 the merged list is `CAMERA, RECORD_AUDIO,
+INTERNET, VIBRATE, FLASHLIGHT` plus `ACCESS_NETWORK_STATE` (from androidx.media3, pulled
+in by the camera plugin) and `DUMP` (androidx; a system-only permission that is never
+granted to a normal app). The APK contains the model, the labels and `libLiteRt.so` /
+`libflutter_litert_runtime.so`.
 
 ---
 
@@ -146,7 +160,9 @@ ASL-Communication/
 ├── pubspec.yaml
 ├── analysis_options.yaml
 ├── docs/
-│   └── Group18_ASM1.pdf        ← untracked at audit time
+│   └── Group18_ASM1.pdf        ← untracked on purpose (assignment brief)
+├── assets/
+│   └── models/                 ← Phase 2: sign model, labels, licence
 ├── android/  ios/  web/  linux/  macos/  windows/
 ├── lib/
 │   ├── main.dart                       (18)   loads storage, then runApp
@@ -230,7 +246,14 @@ ASL-Communication/
 │   │   ├── app_motion.dart             (44)   4 durations, 2 curves, Hero tags
 │   │   └── app_theme.dart              (72)   the one light ThemeData
 │   │
-│   └── widgets/                        14 reusable presentation widgets
+│   ├── services/                       5 files — Phase 2 ML + speech
+│   │   ├── sign_classifier.dart        (152)  loads the .tflite once, isolate inference
+│   │   ├── camera_frame_converter.dart (210)  YUV/BGRA → cropped, rotated 160×160 RGB
+│   │   ├── prediction_smoother.dart    (113)  N agreeing frames → one committed label
+│   │   ├── text_to_speech_service.dart (64)   flutter_tts with the profile's voice
+│   │   └── speech_to_text_service.dart (98)   speech_to_text with live partial results
+│   │
+│   └── widgets/                        15 reusable widgets
 │       ├── app_card.dart               (40)
 │       ├── asl_header.dart             (205)  gradient header + help + Profile
 │       ├── contact_picker_sheet.dart   (99)
@@ -240,13 +263,14 @@ ASL-Communication/
 │       ├── phrase_button.dart          (65)
 │       ├── primary_button.dart         (63)
 │       ├── section_label.dart          (26)
+│       ├── sign_camera_view.dart       (597)  the shared live camera box (Phase 2)
 │       ├── sign_card.dart              (83)
 │       ├── sign_placeholder_image.dart (115)  "Image coming soon" box
 │       ├── sound_meter.dart            (75)
 │       ├── status_badge.dart           (56)
 │       └── tag_pill.dart               (42)
 │
-└── test/                               14 test files + test_helpers.dart
+└── test/                               18 test files + 3 helpers
     ├── app_smoke_test.dart             (349)
     ├── layout_test.dart                (450)  3 phone sizes × parameterised cases
     ├── connect_screen_test.dart        (481)
@@ -261,7 +285,13 @@ ASL-Communication/
     ├── disposal_test.dart              (120)  Timer-cancellation guards
     ├── sign_filter_test.dart           (93)
     ├── word_suggester_test.dart        (55)
-    └── test_helpers.dart               (95)   store resets + mock storage
+    ├── prediction_smoother_test.dart   (110)  Phase 2
+    ├── camera_frame_converter_test.dart (164) Phase 2
+    ├── speech_services_test.dart       (62)   Phase 2
+    ├── sign_classifier_test.dart       (33)   Phase 2 — runs the real model
+    ├── test_helpers.dart               (95)   store resets + mock storage
+    ├── platform_fakes.dart             (102)  fake permission / TTS / STT channels
+    └── flutter_test_config.dart        (15)   installs the fakes before every test
 ```
 
 ---
@@ -303,7 +333,7 @@ ASL-Communication/
 
 ### State management — confirmed, as specified
 
-- **24** files extend `StatefulWidget`; **88** `setState(` call sites.
+- **26** files extend `StatefulWidget`; **103** `setState(` call sites.
 - **7** plain Dart singleton stores, every one shaped as
   `static final X instance = X._internal();` + a private `X._internal()` constructor.
 - **No Provider, Riverpod, Bloc, GetX, get_it, MobX or Redux** — verified by grep over
@@ -311,7 +341,12 @@ ASL-Communication/
   `SingleTickerProviderStateMixin` in `learn_screen.dart` and `connect_home_screen.dart`,
   which is a Flutter framework mixin for `TabController`, not the Provider package.
 - Every store exposes `clearAll()` purely so `test_helpers.clearAllStores()` can reset
-  global state in `setUp`, keeping the 162 tests independent of each other.
+  global state in `setUp`, keeping the tests independent of each other.
+- Phase 2 added **services** in the same shape (`TextToSpeechService.instance`,
+  `SpeechToTextService.instance`, `SignClassifier.instance`) plus two plain-Dart
+  helpers (`PredictionSmoother`, `convertFrameToModelInput`). Screens still just call
+  them and `setState()`; the camera itself lives inside one `StatefulWidget`,
+  `SignCameraView`.
 
 ### The seven stores
 
@@ -495,24 +530,24 @@ These are the standing rules for every file in `lib/`:
 | # | Tab | Built | Real vs. mocked |
 | --- | --- | --- | --- |
 | 0 | **Connect** | Auth gate, login, register, contacts + call-history tabs, chat, call screen | Auth accepts **any** valid email/password and says so on screen. 4 sample contacts; only Sara's thread is seeded. Calls are a `Timer` with one hard-coded `sampleCaption`. |
-| 1 | **Translate** | Letter strip, prediction card, word suggestions, situation phrases, message canvas, share-to-chat, large-text view | Camera frame is a "Camera preview coming soon" placeholder. Speak, flip-camera and reply-mic all show "coming soon". Word suggestions and message assembly are **fully real**. |
-| 2 | **Learn** | Lessons tab, `PageView` lesson walkthrough, quiz tab, result screen, progress tab, camera practice | Quizzes, scoring, mistake tracking and weakest-sign ranking are **fully real**. Camera practice is a placeholder view. |
-| 3 | **Dictionary** | 3-column grid, search + category + hands filters, favorites chip, detail page with replay, side-by-side compare | Search, filtering, favorites and compare are **fully real**. All 46 signs share `placeholderNotes` ("Handshape notes coming soon.") and `placeholderSteps`; images are drawn `SignPlaceholderImage` boxes. |
-| 4 | **SOS** | I AM DEAF badge, auto-scaled message canvas, animated 180° flip, fingerspell slideshow, 6 colour-coded phrase categories, emergency sheet, **Emergency button pinned to the bottom** | Phrases, badge, flip and the timed fingerspelling slideshow are **fully real**, and saved phrases now survive a restart. "Call 1122 (Rescue)", "Call 15 (Police)" and the text-contact button are snackbar stubs — no `tel:`/`sms:` intent yet. |
+| 1 | **Translate** | Live camera, prediction card, demo letter strip (fallback), word suggestions, situation phrases, message canvas, share-to-chat, large-text view | **Real since Phase 2:** the on-device model reads fingerspelling, committed letters / space / delete type into the message, Flip camera, Speak (TTS) and the reply mic (STT). Words mode is still "(soon)". |
+| 2 | **Learn** | Lessons tab, `PageView` lesson walkthrough, quiz tab, result screen, progress tab, camera practice | Quizzes, scoring, mistake tracking and weakest-sign ranking are **fully real**. Camera practice **checks the user's sign with the live model** (Phase 2). |
+| 3 | **Dictionary** | 3-column grid, search + category + hands filters, favorites chip, detail page with replay, side-by-side compare, Find by Camera | Search, filtering, favorites and compare are **fully real**; Find by Camera opens the sign it recognises (Phase 2). All 46 signs share `placeholderNotes` ("Handshape notes coming soon.") and `placeholderSteps`; images are drawn `SignPlaceholderImage` boxes. |
+| 4 | **SOS** | Speak (real TTS since Phase 2), I AM DEAF badge, auto-scaled message canvas, animated 180° flip, fingerspell slideshow, 6 colour-coded phrase categories, emergency sheet, **Emergency button pinned to the bottom** | Phrases, badge, flip and the timed fingerspelling slideshow are **fully real**, and saved phrases now survive a restart. "Call 1122 (Rescue)", "Call 15 (Police)" and the text-contact button are snackbar stubs — no `tel:`/`sms:` intent yet. |
 | 5 | **Alerts** | Listening toggle, level meter, 6 category switches, vibration/flash sliders, test alert, 50-entry log | Settings and log are **fully real and persisted**, as is the full-screen flashing `AlertOverlayScreen` (with real `HapticFeedback`). Nothing touches the microphone; the meter is flat; the Flashlight switch is deliberately disabled (`onChanged: null`). |
 | — | **Profile** | Name, hearing status, badge text, emergency contact, speech language + rate, developer mode, About card with Group 18 | Form, validation **and saving** are fully real — the profile now survives a restart. |
 
 ### Mock inventory (exact strings in the code)
 
-- `'Camera preview coming soon'` — `translate_cards.dart:71`
-- `'Camera practice coming soon'` — `camera_practice_view.dart:151`
-- `'Camera recognition coming soon'` — `find_by_camera_screen.dart:29`
-- `'Speaking aloud is coming soon'` ×3 — `live_translator_screen.dart:471`, `chat_screen.dart:121`, `sos_screen.dart:304`
-- `'Speech to text is coming soon'` — `live_translator_screen.dart:586`
-- `'Camera is coming soon'` — `live_translator_screen.dart:563`, `call_screen.dart:271`
+Removed in Phase 2: the three camera placeholders, all three
+`'Speaking aloud is coming soon'`, `'Speech to text is coming soon'` and the Translate
+`'Camera is coming soon'`. Still in the code:
+
+- `'Camera is coming soon'` — `call_screen.dart:271` (Phase 5)
 - `'Calling is coming soon'` / `'Texting is coming soon'` — `emergency_sheet.dart:71`, `:111`
 - `'Comparison notes coming soon.'` — `compare_screen.dart:198`
-- `'Image coming soon'` — `sign_placeholder_image.dart:106`
+- `'Image coming soon'` — `sign_placeholder_image.dart:154`
+- `placeholderNotes` / `placeholderSteps` — `sign_data.dart:9–14`
 - `sampleCaption = 'Hi Alex, how are you?'` — `call_screen.dart:24`
 - `restingSoundLevels` — 20 flat values of `0.05` — `sound_alerts_screen.dart:22`
 
@@ -520,7 +555,7 @@ These are the standing rules for every file in `lib/`:
 
 ## 10. Target Backend & ML Plan
 
-Nothing in this section exists in the repository yet. It is the contract for Phases 1–5.
+This is the contract for Phases 1–5. 10.1 (Phase 1), 10.2 and 10.3 (Phase 2) are built.
 
 ### 10.1 Local persistence — `shared_preferences` ✅ **done in Phase 1**
 
@@ -536,33 +571,46 @@ See §6 "The seven stores" and "Storage layer" above for how it was built. Shape
 | `AlertStore` | `alert_settings`, `sound_log` | JSON object / JSON array (≤50) |
 | `ChatStore` | `contacts`, `messages`, `call_records` | JSON, until the server owns them |
 
-### 10.2 On-device ML — sign recognition
+### 10.2 On-device ML — sign recognition ✅ **done in Phase 2**
 
-- **`camera`** supplies the live preview and a frame stream from the front camera.
-- **`flutter_litert`** runs our hackathon **MobileNetV2** `.tflite` classifier over
-  **29 classes** — A–Z plus `space`, `del`, `nothing` — bundled under `assets/models/`
-  and declared in the `assets:` block that `pubspec.yaml` still lacks.
-- A prediction smoother requires N consecutive agreeing frames above a confidence floor
-  before a letter is committed, which kills the flicker a raw per-frame argmax produces.
-- `space` appends a word break, `del` backspaces, `nothing` is ignored.
-- The existing `word_suggester.dart` + `word_list.dart` already turn committed letters
-  into word suggestions, so that half is done.
-- **Words mode stays explicitly marked "coming soon"** — the model is fingerspelling-only.
-- The user always confirms recognised text before it is spoken or shared.
-- The same pipeline backs three surfaces: **Translate**, **Learn → Camera Practice**
-  (compare prediction against the target letter) and **Dictionary → Find by Camera**
-  (jump to the matching sign detail page).
-- `developerMode` on the Profile page is the existing flag for showing raw confidence
-  and inference latency on these screens.
+```
+camera frame (YUV420 / BGRA, sideways)
+  → convertFrameToModelInput   centre 80% square, rotate by sensorOrientation,
+                               mirror the front camera, 2×2 average → 160×160 RGB 0–255
+  → SignClassifier.classify     IsolateInterpreter, ~18 ms on a laptop CPU
+  → PredictionSmoother.add      4 agreeing frames ≥ 0.85 → commit; lock until the hand changes
+  → screen.onCommitted(label)   letter / 'space' / 'del'
+```
 
-### 10.3 Speech
+- **Model:** MobileNetV2, **28 classes** (A–Z, `del`, `space`), MIT-licensed, see §3.
+  No openly licensed 29-class `.tflite` was found, so there is no `nothing` class; a guess
+  below the confidence floor plays that part. The class count comes from
+  `asl_labels.txt` and the input size from the model, so a 29-class model can replace it
+  without code changes.
+- **Measured:** 223/224 dataset photos correct as RGB, and 223/224 again after being
+  turned into simulated front-camera YUV frames and sent through the converter. Most of
+  those photos are training images, so expect less on a real phone.
+- **`SignCameraView`** is the only widget that touches the camera. It runs ~7 frames/s,
+  drops frames while one is being classified, and switches off when the app is in the
+  background, its tab is hidden (`TickerMode`), or a pushed page covers it
+  (`ModalRoute.isCurrent`). It shows Allow / Open settings after a refusal and a calm
+  "camera not available" box on devices without a camera.
+- **Surfaces:** Translate (types the message), Learn → Camera Practice (right/wrong
+  against the target letter), Dictionary → Find by Camera (opens the sign's page).
+- **Words mode stays "(soon)"** — the model is fingerspelling-only.
+- The user still confirms before anything is spoken or shared (Speak / Share / Save).
+- `developerMode` shows label · confidence · latency on the preview.
 
-- **`flutter_tts`** speaks the confirmed message. It reads `speechLanguage`
-  (`en-US` / `ur-PK`) and `speechRate` (0.25–1.0) straight from `ProfileStore`, which
-  is why those fields already exist. It replaces all three
-  "Speaking aloud is coming soon" snackbars.
-- **`speech_to_text`** powers the hearing-person reply mic on Translate and the live
-  caption track in calls, replacing "Speech to text is coming soon".
+### 10.3 Speech ✅ **done in Phase 2**
+
+- **`TextToSpeechService`** (`flutter_tts`) reads `speechLanguage` (`en-US` / `ur-PK`)
+  and `speechRate` (0.25–1.0) from `ProfileStore` on every Speak. Used by Translate,
+  SOS and Chat → Read aloud.
+- **`SpeechToTextService`** (`speech_to_text`) fills the Translate reply box live
+  (partial results, 3 s pause, 30 s limit, locale from the profile). Phase 5 reuses it for
+  call captions.
+- If the phone has no voice or recogniser for the language, the screen says
+  "… is not available on this phone" and does not crash.
 
 ### 10.4 Environmental sound alerts — YAMNet
 
@@ -604,7 +652,7 @@ See §6 "The seven stores" and "Storage layer" above for how it was built. Shape
 
 ---
 
-## 11. Known Gaps After Phase 1
+## 11. Known Gaps After Phase 2
 
 Phase 1 closed the configuration, persistence and polish gaps. What is left is the
 real-integration work of Phases 2–6, plus a short tail of housekeeping.
@@ -626,12 +674,19 @@ real-integration work of Phases 2–6, plus a short tail of housekeeping.
 7. ~~"Flip 180°" and "Emergency" below the fold at 320×568~~ → Emergency pinned outside
    the scroll area; the other controls reached with `ensureVisible`. No tap warnings left.
 
+### Closed in Phase 2
+
+8. ~~No camera, ML or speech~~ → live sign recognition on three screens, TTS on three
+   screens, STT on Translate. 24 new or rewritten tests, including one that runs the real
+   model.
+9. ~~No bundled assets~~ → `assets/models/` with the model, labels and licence.
+
 ### Still open
 
-1. **No camera, ML, speech, sockets or WebRTC** — the whole of Phases 2–5. The 14
-   "coming soon" strings listed in §9 are still accurate.
-2. **No bundled assets** — `pubspec.yaml` has no `assets:` block; the MobileNetV2 and
-   YAMNet `.tflite` files and their labels arrive in Phases 2 and 3.
+1. **No sound detection, sockets or WebRTC** — Phases 3–5.
+2. **Phase 2 has not run on a real phone yet** — no device was connected. Camera
+   orientation, recognition quality and the smoother thresholds need a real-device pass.
+   iOS also still needs the permission_handler Podfile macros.
 3. All 46 signs still share `placeholderNotes` / `placeholderSteps`, and images are
    still drawn `SignPlaceholderImage` boxes (Phase 6).
 4. **Light theme only; no dark mode** — deliberately out of scope, matching Phase 0's

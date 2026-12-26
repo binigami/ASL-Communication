@@ -14,6 +14,19 @@ dependencies:
   # the alert settings and the chats on the phone, so they survive a restart.
   shared_preferences: ^2.3.2
 
+  # Phase 2: live sign recognition and speech.
+  # The live camera preview and its frame stream.
+  camera: ^0.12.2
+  # Runs the MobileNetV2 fingerspelling model on the phone (LiteRT, the
+  # successor of TensorFlow Lite).
+  flutter_litert: ^4.5.0
+  # Speaks the confirmed message aloud.
+  flutter_tts: ^4.2.5
+  # Writes down the hearing person's spoken reply.
+  speech_to_text: ^7.5.0
+  # Asks for the camera permission and opens Settings after a refusal.
+  permission_handler: ^13.1.1
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -21,3 +34,7 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+  # The fingerspelling model, its labels and its licence notice.
+  assets:
+    - assets/models/

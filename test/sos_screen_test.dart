@@ -13,6 +13,7 @@ import 'package:final_project/screens/shared/fingerspell_screen.dart';
 import 'package:final_project/screens/shared/large_text_screen.dart';
 import 'package:final_project/screens/sos/sos_screen.dart';
 
+import 'platform_fakes.dart';
 import 'test_helpers.dart';
 
 /// Returns how far the message canvas is turned: 0 when it is upright and
@@ -283,17 +284,21 @@ void main() {
     await clearSnackBars(tester);
   });
 
-  testWidgets('Speak says that speaking aloud is not ready', (
-    WidgetTester tester,
-  ) async {
+  testWidgets('Speak reads the message aloud', (WidgetTester tester) async {
     useTallTestScreen(tester);
     await tester.pumpWidget(wrapPage(const SosScreen()));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Speak'));
     await tester.pump();
-    expect(find.text('Speaking aloud is coming soon'), findsOneWidget);
+    expect(find.text('Pick or type a message first'), findsOneWidget);
     await clearSnackBars(tester);
+
+    await tester.enterText(find.byType(TextField), 'I need help');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Speak'));
+    await tester.pumpAndSettle();
+    expect(PlatformFakes.spokenTexts, ['I need help']);
   });
 
   testWidgets('Clear empties the canvas again', (WidgetTester tester) async {

@@ -1,7 +1,12 @@
-// The Translate tab. The finished app will read letters from the camera;
-// until the sign model is added, the demo letter strip takes its place and
-// is labelled as a demo. Everything after the prediction is real: accepting
-// letters, word suggestions, the message box and the reply card.
+// The Translate tab. The camera reads fingerspelled letters with the
+// on-device sign model (see SignCameraView); a letter held steady for a
+// moment is typed into the message by itself, and Space and Delete signs
+// work the same way. The demo letter strip stays as a fallback for phones
+// without a camera and for the emulator.
+//
+// Nothing leaves the phone until the user decides: the message is only
+// spoken, shared or saved when they tap Speak, Share to chat or Save. The
+// hearing person can answer by typing or by talking into the microphone.
 
 import 'package:flutter/material.dart';
 
@@ -17,12 +22,16 @@ import 'package:final_project/models/sign.dart';
 import 'package:final_project/screens/shared/fingerspell_screen.dart';
 import 'package:final_project/screens/shared/large_text_screen.dart';
 import 'package:final_project/screens/translate/translate_cards.dart';
+import 'package:final_project/services/prediction_smoother.dart';
+import 'package:final_project/services/speech_to_text_service.dart';
+import 'package:final_project/services/text_to_speech_service.dart';
 import 'package:final_project/theme/app_colors.dart';
 import 'package:final_project/widgets/app_card.dart';
 import 'package:final_project/widgets/asl_header.dart';
 import 'package:final_project/widgets/contact_picker_sheet.dart';
 import 'package:final_project/widgets/outlined_action_button.dart';
 import 'package:final_project/widgets/section_label.dart';
+import 'package:final_project/widgets/sign_camera_view.dart';
 
 /// The key of the demo strip button that adds a space.
 const String spaceKey = 'Space';
@@ -52,13 +61,22 @@ class _LiveTranslatorScreenState extends State<LiveTranslatorScreen> {
   /// The reply the other person typed.
   String _replyText = '';
 
-  /// True after Start is pressed. The real camera will follow this flag.
+  /// True after Start is pressed. The camera follows this flag.
   bool _isListening = false;
+
+  /// True for the selfie camera, false for the back camera.
+  bool _useFrontCamera = true;
+
+  /// What the camera box is doing, for the status pill.
+  SignCameraStatus _cameraStatus = SignCameraStatus.off;
+
+  /// True while the microphone is listening to the other person's reply.
+  bool _isHearingReply = false;
 
   /// The chosen situation, which changes the words and phrases offered.
   String _situation = 'general';
 
-  /// The letter the demo strip last set, or '' when there is none.
+  /// The letter the camera or the demo strip last saw, or '' for none.
   String _predictedLetter = '';
 
   /// The messages from before the last changes, newest last, for Undo.
@@ -66,6 +84,9 @@ class _LiveTranslatorScreenState extends State<LiveTranslatorScreen> {
 
   @override
   void dispose() {
+    if (_isHearingReply) {
+      SpeechToTextService.instance.stop();
+    }
     _messageController.dispose();
     _replyController.dispose();
     super.dispose();
@@ -104,11 +125,59 @@ class _LiveTranslatorScreenState extends State<LiveTranslatorScreen> {
     });
   }
 
-  /// Starts and pauses the recognition status.
+  /// Starts and pauses the camera.
   void _toggleListening() {
     setState(() {
       _isListening = !_isListening;
     });
+  }
+
+  /// Swaps the front and back camera.
+  void _flipCamera() {
+    tapFeedback();
+    setState(() {
+      _useFrontCamera = !_useFrontCamera;
+    });
+  }
+
+  /// Keeps the camera status for the pill.
+  void _onCameraStatusChanged(SignCameraStatus status) {
+    setState(() {
+      _cameraStatus = status;
+    });
+  }
+
+  /// Shows the camera's current guess on the big letter pill. Only sure
+  /// guesses of a letter are shown, and the page is only rebuilt when the
+  /// letter really changes, not on every frame.
+  void _onCameraPrediction(SignPrediction prediction) {
+    if (!prediction.isLetter || prediction.confidence < 0.85) {
+      return;
+    }
+    if (prediction.label == _predictedLetter) {
+      return;
+    }
+    setState(() {
+      _predictedLetter = prediction.label;
+    });
+  }
+
+  /// Types what the camera committed: a letter, a space or a delete.
+  void _onCameraCommitted(String label) {
+    if (label == spaceLabel) {
+      tapFeedback();
+      _addSpace();
+      return;
+    }
+    if (label == deleteLabel) {
+      tapFeedback();
+      _deleteLastCharacter();
+      return;
+    }
+    setState(() {
+      _predictedLetter = label;
+    });
+    _acceptLetter(label);
   }
 
   /// Switches the situation dropdown.
@@ -197,6 +266,67 @@ class _LiveTranslatorScreenState extends State<LiveTranslatorScreen> {
   void _onSituationPhraseTapped(String phrase) {
     _rememberForUndo();
     _setMessage(phrase);
+  }
+
+  /// Speaks the message aloud with the voice and speed from the profile.
+  Future<void> _speakMessage() async {
+    String message = _messageText.trim();
+    if (message.isEmpty) {
+      _showMessage('Write a message first');
+      return;
+    }
+    bool isSpeaking = await TextToSpeechService.instance.speak(message);
+    if (!mounted) {
+      return;
+    }
+    if (!isSpeaking) {
+      _showMessage('Speaking aloud is not available on this phone');
+    }
+  }
+
+  /// Starts or stops listening to the other person's spoken reply.
+  Future<void> _toggleReplyMicrophone() async {
+    if (_isHearingReply) {
+      await SpeechToTextService.instance.stop();
+      return;
+    }
+    setState(() {
+      _isHearingReply = true;
+    });
+    bool isListening = await SpeechToTextService.instance.start(
+      onWords: _onReplyHeard,
+      onDone: _onReplyMicrophoneDone,
+    );
+    if (!mounted) {
+      return;
+    }
+    if (!isListening) {
+      setState(() {
+        _isHearingReply = false;
+      });
+      _showMessage('Speech to text is not available on this phone');
+    }
+  }
+
+  /// Puts the words heard so far in the reply box.
+  void _onReplyHeard(String words) {
+    if (!mounted) {
+      return;
+    }
+    _replyController.text = words;
+    setState(() {
+      _replyText = words;
+    });
+  }
+
+  /// Turns the microphone button back to its normal look.
+  void _onReplyMicrophoneDone() {
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _isHearingReply = false;
+    });
   }
 
   /// Saves the message as a phrase, which the SOS page also reads.
@@ -473,7 +603,7 @@ class _LiveTranslatorScreenState extends State<LiveTranslatorScreen> {
               child: OutlinedActionButton(
                 label: 'Speak',
                 icon: Icons.volume_up_outlined,
-                onPressed: () => _showMessage('Speaking aloud is coming soon'),
+                onPressed: _speakMessage,
               ),
             ),
           ],
@@ -564,8 +694,17 @@ class _LiveTranslatorScreenState extends State<LiveTranslatorScreen> {
           const SizedBox(height: 12),
           TranslateCameraCard(
             isListening: _isListening,
+            cameraStatus: _cameraStatus,
             onStartTapped: _toggleListening,
-            onFlipTapped: () => _showMessage('Camera is coming soon'),
+            onFlipTapped: _flipCamera,
+            cameraView: SignCameraView(
+              active: _isListening,
+              useFrontCamera: _useFrontCamera,
+              offMessage: 'Press Start to turn on the camera',
+              onCommitted: _onCameraCommitted,
+              onPrediction: _onCameraPrediction,
+              onStatusChanged: _onCameraStatusChanged,
+            ),
           ),
           const SizedBox(height: 12),
           DemoInputCard(keys: _demoKeys(), onKeyTapped: _onDemoKeyTapped),
@@ -587,8 +726,8 @@ class _LiveTranslatorScreenState extends State<LiveTranslatorScreen> {
             replyController: _replyController,
             replyText: _replyText,
             onReplyChanged: _onReplyChanged,
-            onMicrophoneTapped: () =>
-                _showMessage('Speech to text is coming soon'),
+            isHearing: _isHearingReply,
+            onMicrophoneTapped: _toggleReplyMicrophone,
             onShowInAslTapped: _openReplyInAsl,
           ),
         ],

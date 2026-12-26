@@ -113,7 +113,10 @@ void main() {
 
       expect(find.text('Letter 1 of 26'), findsOneWidget);
       expect(find.text('Camera off'), findsOneWidget);
-      expect(find.text('Camera practice coming soon'), findsOneWidget);
+      expect(
+        find.text('Turn on the camera to check your sign'),
+        findsOneWidget,
+      );
       expect(isButtonEnabled(tester, 'Previous letter'), isFalse);
 
       await tester.tap(find.text('Next letter'));
@@ -127,6 +130,30 @@ void main() {
       await tester.tap(find.text('Previous letter'));
       await tester.pumpAndSettle();
       expect(find.text('Letter 2 of 26'), findsOneWidget);
+    });
+
+    testWidgets('the camera switch asks for the camera permission', (
+      WidgetTester tester,
+    ) async {
+      useTallTestScreen(tester);
+      await tester.pumpWidget(
+        wrapPage(const CameraPracticeView(initialLetter: 'A')),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Turn camera on'));
+      await tester.tap(find.text('Turn camera on'));
+      await tester.pumpAndSettle();
+      // The fakes refuse the permission, so the box explains why.
+      expect(find.text('Camera permission needed'), findsOneWidget);
+      expect(
+        find.text('Sign A inside the square and hold it still.'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Turn camera off'));
+      await tester.pumpAndSettle();
+      expect(find.text('Camera off'), findsOneWidget);
     });
 
     testWidgets('starts on the letter it was given', (

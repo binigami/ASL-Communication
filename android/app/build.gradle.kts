@@ -6,7 +6,11 @@ plugins {
 
 android {
     namespace = "com.group18.asl_coms"
-    compileSdk = flutter.compileSdkVersion
+    // permission_handler_android 14 compiles against Android 17 (API 37), and
+    // an app must compile against at least the level its plugins use. This
+    // only changes which Android API the code is checked against: minSdk and
+    // targetSdk below decide which phones run it and how.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

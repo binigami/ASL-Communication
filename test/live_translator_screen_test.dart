@@ -1,6 +1,7 @@
 // Widget tests for the Translate page: the Start and Pause status, spelling
 // HELLO with the demo strip, Accept, Alternative, Space, Del, Undo, Clear,
-// the word suggestions, Save and the reply card.
+// the word suggestions, Save, Speak, the camera box and the reply card with
+// its microphone. The plugins are faked in platform_fakes.dart.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +13,7 @@ import 'package:final_project/screens/shared/fingerspell_screen.dart';
 import 'package:final_project/screens/shared/large_text_screen.dart';
 import 'package:final_project/screens/translate/live_translator_screen.dart';
 
+import 'platform_fakes.dart';
 import 'test_helpers.dart';
 
 void main() {
@@ -34,17 +36,31 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Paused'), findsOneWidget);
-    expect(find.text('Camera preview coming soon'), findsOneWidget);
+    expect(find.text('Press Start to turn on the camera'), findsOneWidget);
     expect(find.text('Words (soon)'), findsOneWidget);
 
+    // The fakes refuse the camera permission, so Start asks for it and the
+    // box explains why, instead of showing a preview.
     await tester.tap(find.text('Start'));
     await tester.pumpAndSettle();
     expect(find.text('Ready'), findsOneWidget);
     expect(find.text('Pause'), findsOneWidget);
+    expect(find.text('Camera permission needed'), findsOneWidget);
+    expect(find.text('Allow'), findsOneWidget);
 
     await tester.tap(find.text('Pause'));
     await tester.pumpAndSettle();
     expect(find.text('Paused'), findsOneWidget);
+    expect(find.text('Press Start to turn on the camera'), findsOneWidget);
+  });
+
+  testWidgets('a camera turned off in Settings offers Open settings', (
+    WidgetTester tester,
+  ) async {
+    PlatformFakes.permissionAnswer = permissionDeniedForever;
+    await openStartedPage(tester);
+    expect(find.text('Camera is turned off for ASL Coms'), findsOneWidget);
+    expect(find.text('Open settings'), findsOneWidget);
   });
 
   testWidgets('the demo strip asks for Start first', (
@@ -228,20 +244,32 @@ void main() {
     await clearSnackBars(tester);
   });
 
-  testWidgets('Speak and Flip camera say coming soon', (
+  testWidgets('Speak reads the message aloud in the profile language', (
     WidgetTester tester,
   ) async {
     await openStartedPage(tester);
 
     await tester.tap(find.text('Speak'));
     await tester.pump();
-    expect(find.text('Speaking aloud is coming soon'), findsOneWidget);
+    expect(find.text('Write a message first'), findsOneWidget);
+    expect(PlatformFakes.spokenTexts, isEmpty);
     await clearSnackBars(tester);
 
+    await spellWord(tester, 'HI');
+    await tester.tap(find.text('Speak'));
+    await tester.pumpAndSettle();
+    expect(PlatformFakes.spokenTexts, ['HI']);
+    expect(PlatformFakes.lastTtsLanguage, 'en-US');
+  });
+
+  testWidgets('Flip camera keeps the page working', (
+    WidgetTester tester,
+  ) async {
+    await openStartedPage(tester);
     await tester.tap(find.text('Flip camera'));
-    await tester.pump();
-    expect(find.text('Camera is coming soon'), findsOneWidget);
-    await clearSnackBars(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('Camera is coming soon'), findsNothing);
+    expect(find.text('Camera permission needed'), findsOneWidget);
   });
 
   testWidgets('Share to chat needs a message and an account', (
@@ -296,14 +324,19 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('the reply microphone says speech to text is coming soon', (
+  testWidgets('the reply microphone says when speech to text is missing', (
     WidgetTester tester,
   ) async {
     await openStartedPage(tester);
 
     await tester.tap(find.byTooltip('Speak the reply'));
-    await tester.pump();
-    expect(find.text('Speech to text is coming soon'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Speech to text is not available on this phone'),
+      findsOneWidget,
+    );
+    // The button is back to its normal look.
+    expect(find.byTooltip('Speak the reply'), findsOneWidget);
     await clearSnackBars(tester);
   });
 }

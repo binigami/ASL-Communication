@@ -1,17 +1,19 @@
 # ASL Coms — Development Progress Tracker
 
-**Current state:** Frontend complete, Android configured, everything persists, polish done.
-**Last updated:** Phase 1 complete, 2026-12-26
+**Current state:** Phases 0–2 done. Live camera sign recognition, text to speech and
+speech to text work; sound alerts, backend and calls are still mocked.
+**Last updated:** Phase 2 complete, 2026-12-26
 **Toolchain:** Flutter 3.47.5 stable · Dart 3.13.4
 
 | Gate | Result |
 | --- | --- |
 | `flutter analyze` | **No issues found!** — exit 0 |
-| `flutter test` | **All tests passed!** — 187 tests — exit 0 |
-| `flutter build apk --debug` | **✓ Built app-debug.apk** |
-| `lib/` | 79 Dart files · 13,362 lines |
-| `test/` | 14 test files + 1 helper · 4,389 lines |
-| Third-party packages | **1** — `shared_preferences` |
+| `flutter test` | **All tests passed!** — 211 tests — exit 0 |
+| `flutter build apk --debug` | **✓ Built app-debug.apk** (model + LiteRT native libs inside) |
+| `lib/` | 85 Dart files · 14,970 lines |
+| `test/` | 18 test files + 3 helpers · 4,939 lines |
+| Third-party packages | **6** — `shared_preferences`, `camera`, `flutter_litert`, `flutter_tts`, `speech_to_text`, `permission_handler` |
+| Real-device run | **Not yet** — no phone or emulator was connected; see Phase 2 notes |
 
 ---
 
@@ -20,7 +22,7 @@
 - [x] **Phase 0** — Flutter project, Git, GitHub remote, `context.md` + `progress.md`
 - [x] **Phase 1 (Frontend)** — All 6 tabs + Profile, theme, 14 reusable widgets, 7 stores, 162 tests
 - [x] **Phase 1 (Wiring)** — Android config + real `shared_preferences` persistence + UI/microinteraction polish
-- [ ] **Phase 2** — Live Camera + ASL TFLite (`flutter_litert`) + TTS/STT on Translate, Camera Practice, Find by Camera
+- [x] **Phase 2** — Live Camera + ASL TFLite (`flutter_litert`) + TTS/STT on Translate, Camera Practice, Find by Camera
 - [ ] **Phase 3** — Real environmental sound alerts (YAMNet `.tflite` + mic stream + vibration + torch + overlay)
 - [ ] **Phase 4** — Real-time backend (WebSockets for auth/contacts/chat + SOS `tel:`/`sms:` actions)
 - [ ] **Phase 5** — Real WebRTC voice & video calls with live sign-to-text subtitles and speech-to-text captions
@@ -194,33 +196,103 @@ cancellation) · `sign_filter_test` · `word_suggester_test` · `test_helpers`.
 
 ---
 
+## ✅ DONE — Phase 2: Live Camera + Sign Model + Speech
+
+### 2a. The model
+
+- [x] **Model:** `assets/models/asl_fingerspelling_mobilenet_v2.tflite` (9 MB), taken from
+      the MIT-licensed [priyanka-maz/sign-language-detection](https://github.com/priyanka-maz/sign-language-detection)
+      (`models/model_mobilenet_v2.tflite`). Licence and source: `assets/models/LICENSE_model.txt`.
+- [x] **It has 28 classes, not 29:** A–Z, `del`, `space`. There is **no `nothing` class**.
+      No openly licensed 29-class MobileNetV2 `.tflite` was found. A guess below the
+      confidence floor plays the part of `nothing`. The code reads the class count from
+      `asl_labels.txt` and the input size from the model, so a 29-class model can be
+      dropped in later without code changes.
+- [x] **Verified on the computer** (the desktop LiteRT runtime): input `1×160×160×3`
+      float32 RGB 0–255 (the model rescales itself), output `1×28` softmax, ~18 ms.
+      224 dataset photos: **223/224 correct as RGB**. As BGR, the way the original
+      project fed it, it got 208/224, so we use RGB.
+- [x] **Whole Android path verified:** the same photos turned into front-camera YUV 4:2:0
+      frames (sideways by 270° and mirrored), then through the converter and the model:
+      **223/224**. Note: most of these photos are training images, so real-world accuracy
+      will be lower.
+
+### 2b. New code
+
+- [x] `services/sign_classifier.dart` — loads model + labels once and runs inference
+      on a background isolate (`IsolateInterpreter`); turns logits into softmax if needed.
+- [x] `services/camera_frame_converter.dart` — plain Dart: crops the centre 80% square,
+      rotates by `sensorOrientation`, mirrors the front camera, converts YUV420 / NV21 /
+      BGRA to RGB and averages 2×2 samples per output pixel.
+- [x] `services/prediction_smoother.dart` — 4 agreeing frames ≥ 0.85 confidence commit a
+      label. The label then stays locked until the hand changes, so holding a letter types
+      it once. Relax your hand between two letters to spell a double letter (the LL in HELLO).
+- [x] `services/text_to_speech_service.dart` — `flutter_tts` with `speechLanguage` and
+      `speechRate` from `ProfileStore`.
+- [x] `services/speech_to_text_service.dart` — `speech_to_text` with live partial results,
+      3 s pause / 30 s limit, locale taken from the profile.
+- [x] `widgets/sign_camera_view.dart` — one shared camera box: permission prompt (Allow /
+      Open settings), preview with a guide square matching the crop, ~7 frames/s, a
+      "Seeing K — hold still" strip with a progress bar for the commit, a developer overlay
+      (label · confidence · latency) when `developerMode` is on, and a calm
+      "camera not available" state. It **switches itself off** when the app goes to the
+      background, when its tab is hidden (`TickerMode`) and when a pushed page covers it
+      (`ModalRoute.isCurrent`).
+
+### 2c. Screens
+
+- [x] **Translate** — live camera behind Start / Pause, Flip camera works, and committed
+      letters / `space` / `del` type into the message. The word suggester, Undo and the
+      confirm-before-speak/share step are unchanged. Speak talks. The reply mic fills the
+      reply box live and shows a red stop icon while it listens. The demo strip stays as
+      the fallback for phones without a camera. **Words mode is still "(soon)"**.
+- [x] **Learn → Camera Practice** — Turn camera on/off, a "Correct! That is K." /
+      "That looks like X. Try K again." check with haptics, and a session counter.
+- [x] **Dictionary → Find by Camera** — the camera starts on open; a committed letter opens
+      its sign page; "Open K again"; Flip camera.
+- [x] **Chat → Read aloud** and **SOS → Speak** really speak.
+- [x] All five Phase 2 "coming soon" strings are gone.
+
+### 2d. Platform config
+
+- [x] `pubspec.yaml`: the five packages plus an `assets: - assets/models/` block.
+- [x] Android: `compileSdk = 37` (permission_handler_android 14 requires it; minSdk 24
+      and targetSdk are unchanged); `<queries>` for `TTS_SERVICE` and `RecognitionService`;
+      the camera plugin's storage permissions removed with `tools:node="remove"` (we never
+      save pictures). Merged manifest: `CAMERA, RECORD_AUDIO, INTERNET, VIBRATE,
+      FLASHLIGHT` plus `ACCESS_NETWORK_STATE` (media3) and `DUMP` (androidx, ignored for
+      normal apps).
+- [x] iOS: `NSCameraUsageDescription`, `NSMicrophoneUsageDescription`,
+      `NSSpeechRecognitionUsageDescription` in `Info.plist`.
+
+### 2e. Tests — 211 passing (+24)
+
+- [x] `test/flutter_test_config.dart` + `test/platform_fakes.dart` fake the permission,
+      TTS and speech channels before every test (otherwise a plugin call never answers
+      under the test clock), and record what was spoken.
+- [x] New: `prediction_smoother_test` (8), `camera_frame_converter_test` (7),
+      `speech_services_test` (5), `sign_classifier_test` (runs the **real** model).
+- [x] Updated: the Translate, Chat, SOS and Camera Practice tests now check real
+      behaviour (spoken text and language, permission states, mic fallback) instead of
+      "coming soon".
+
+### 2f. Still to check on a real phone (no device was available)
+
+- [ ] Run on an Android phone: front/back preview orientation, the guide square and
+      recognition quality in normal lighting.
+- [ ] Tune `requiredFrames` (4) and `minimumConfidence` (0.85) from real use.
+- [ ] Confirm an Urdu (`ur-PK`) voice and recogniser exist on the test phone. Many phones
+      do not ship one, and then the app shows the "not available" message.
+- [ ] iOS: create the Podfile and add the `PERMISSION_CAMERA=1` / `PERMISSION_MICROPHONE=1`
+      / `PERMISSION_SPEECH_RECOGNIZER=1` macros that permission_handler needs. Android is
+      the target platform, so this is not blocking.
+- [ ] `flutter_tts` 4.2.5 still applies the Kotlin Gradle Plugin, so the build prints a
+      warning that future Flutter versions will refuse it. Upgrade when a fixed version
+      is out.
+
+---
+
 ## ⏳ REMAINING PHASES
-
-### Phase 2 — Live Camera + ASL TFLite + TTS/STT
-
-- [ ] Add `camera`, `flutter_litert`, `flutter_tts`, `speech_to_text`, `permission_handler`.
-      The manifest permissions they need (`CAMERA`, `RECORD_AUDIO`) are already declared.
-- [ ] Bundle the MobileNetV2 29-class `.tflite` + labels under `assets/models/` and add
-      the `assets:` block — `pubspec.yaml` currently has none.
-- [ ] Build `CameraService` (lifecycle-aware front-camera preview + frame stream) and
-      `SignRecognitionService` (preprocess → inference → argmax + confidence).
-- [ ] Implement the prediction smoother: N consecutive agreeing frames above a confidence
-      floor before a letter commits. Handle `space` (word break), `del` (backspace) and
-      `nothing` (ignore).
-- [ ] **Translate** — replace `'Camera preview coming soon'` with the live preview; feed
-      committed letters into the existing word suggester.
-- [ ] **Learn → Camera Practice** — replace `'Camera practice coming soon'`; compare the
-      prediction against the target letter and give correct/incorrect feedback.
-- [ ] **Dictionary → Find by Camera** — replace `'Camera recognition coming soon'`; open
-      the matching sign detail page on a confident match.
-- [ ] Wire `flutter_tts` to `speechLanguage` + `speechRate` from `ProfileStore`, killing
-      all three `'Speaking aloud is coming soon'` snackbars.
-- [ ] Wire `speech_to_text` to the Translate reply mic, killing
-      `'Speech to text is coming soon'`.
-- [ ] Keep **Words mode explicitly "coming soon"** — the model is fingerspelling-only.
-- [ ] Keep the confirm-before-speak/share step; surface raw confidence and latency when
-      `developerMode` is on.
-- [ ] Runtime permission prompts with a graceful denied state.
 
 ### Phase 3 — Real Environmental Sound Alerts
 
@@ -325,10 +397,22 @@ cancellation) · `sign_filter_test` · `word_suggester_test` · `test_helpers`.
   6 new files, 31 modified. `flutter analyze` clean, `flutter test` 187/187 green,
   zero tap warnings. State management is unchanged: still plain `StatefulWidget` +
   `setState()` + singleton stores, with no state-management package.
+- **Phase 2 (2026-12-26)** — MIT-licensed MobileNetV2 fingerspelling model (28 classes)
+  bundled and verified (223/224 on sample photos, also through the simulated Android YUV
+  path); camera, `flutter_litert`, `flutter_tts`, `speech_to_text`, `permission_handler`
+  added; 5 services + the shared `SignCameraView`; Translate, Camera Practice, Find by
+  Camera, Chat Read aloud and SOS Speak wired. `flutter analyze` clean, `flutter test`
+  211/211 green, debug APK builds. Not yet run on a real device.
 
 ---
 
 ## Notes for the next phase
+
+- Phase 3 can reuse the Phase 2 patterns: `SignClassifier` for loading a `.tflite` and
+  running it on an isolate, `SignCameraView`'s lifecycle / `TickerMode` handling for the
+  microphone stream, and `platform_fakes.dart` for faking the new plugins' channels.
+- Any new plugin needs a fake in `test/platform_fakes.dart`. Without one, a widget test
+  that touches it hangs in `pumpAndSettle`.
 
 - The write-through store rule (`unawaited(save())` inside mutators) is what let
   persistence land without touching a single screen call site. Keep it: a new store

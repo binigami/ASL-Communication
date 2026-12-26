@@ -17,6 +17,7 @@ import 'package:final_project/models/contact.dart';
 import 'package:final_project/models/sign.dart';
 import 'package:final_project/screens/connect/call_screen.dart';
 import 'package:final_project/screens/dictionary/sign_detail_screen.dart';
+import 'package:final_project/services/text_to_speech_service.dart';
 import 'package:final_project/theme/app_colors.dart';
 import 'package:final_project/widgets/message_bubble.dart';
 import 'package:final_project/widgets/section_label.dart';
@@ -95,7 +96,7 @@ class _ChatScreenState extends State<ChatScreen> {
               ListTile(
                 leading: const Icon(Icons.volume_up_outlined),
                 title: const Text('Read aloud'),
-                onTap: () => _readAloud(sheetContext),
+                onTap: () => _readAloud(sheetContext, message),
               ),
               ListTile(
                 leading: const Icon(Icons.copy_outlined),
@@ -117,10 +118,19 @@ class _ChatScreenState extends State<ChatScreen> {
     });
   }
 
-  /// Closes the sheet and says that reading aloud is not ready.
-  void _readAloud(BuildContext sheetContext) {
+  /// Closes the sheet and reads the message aloud.
+  Future<void> _readAloud(
+    BuildContext sheetContext,
+    ChatMessage message,
+  ) async {
     Navigator.pop(sheetContext);
-    _showMessage('Speaking aloud is coming soon');
+    bool isSpeaking = await TextToSpeechService.instance.speak(message.text);
+    if (!mounted) {
+      return;
+    }
+    if (!isSpeaking) {
+      _showMessage('Speaking aloud is not available on this phone');
+    }
   }
 
   /// Closes the sheet and copies the message to the clipboard.

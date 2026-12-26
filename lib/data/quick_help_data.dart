@@ -26,9 +26,12 @@ const Map<String, List<String>> quickHelpTips = {
     'Recent sounds keeps the last 50 alerts. Clear log empties the list.',
   ],
   'translate': [
-    'Press Start, then tap letters on the demo strip to spell a word.',
-    'Accept letter adds the letter. Alternative offers a look-alike letter.',
-    'Space and Del on the strip add a space or delete the last letter.',
+    'Press Start and sign letters inside the square. Hold each one still '
+        'until the bar fills and the letter is typed.',
+    'Relax your hand between two same letters, like the LL of HELLO.',
+    'The Space and Delete signs add a space or remove the last letter.',
+    'No camera? Tap letters on the demo strip, then Accept letter.',
+    'Speak reads your message aloud. The microphone writes down the reply.',
     'Tap a word suggestion to finish the word you are spelling.',
     'Show large turns your message into a full screen page to show someone.',
   ],
@@ -36,7 +39,8 @@ const Map<String, List<String>> quickHelpTips = {
     'Lessons walk you through the alphabet, greetings and everyday words.',
     'Swipe a lesson left or right, or use the Previous and Next buttons.',
     'Quiz asks five questions. Intermediate uses look-alike signs.',
-    'Camera Practice steps through A to Z while the camera is being built.',
+    'Camera Practice checks your hand: turn the camera on and sign the '
+        'letter shown.',
     'Progress shows your best score and the signs you get wrong most.',
   ],
   'sos': [

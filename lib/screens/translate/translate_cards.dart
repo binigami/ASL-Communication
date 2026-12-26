@@ -1,4 +1,4 @@
-// The four big cards of the Translate page: the camera placeholder, the
+// The four big cards of the Translate page: the live camera, the
 // demo letter strip, the live prediction and the reply from the other
 // person. They live here so live_translator_screen.dart stays short. Each
 // card only draws what the page hands it and reports taps with a callback.
@@ -8,9 +8,9 @@ import 'package:flutter/material.dart';
 import 'package:final_project/theme/app_colors.dart';
 import 'package:final_project/theme/app_motion.dart';
 import 'package:final_project/widgets/app_card.dart';
-import 'package:final_project/widgets/dashed_box.dart';
 import 'package:final_project/widgets/outlined_action_button.dart';
 import 'package:final_project/widgets/section_label.dart';
+import 'package:final_project/widgets/sign_camera_view.dart';
 import 'package:final_project/widgets/status_badge.dart';
 import 'package:final_project/widgets/tag_pill.dart';
 
@@ -19,12 +19,20 @@ class TranslateCameraCard extends StatelessWidget {
   const TranslateCameraCard({
     super.key,
     required this.isListening,
+    required this.cameraStatus,
     required this.onStartTapped,
     required this.onFlipTapped,
+    required this.cameraView,
   });
 
   /// True after Start is pressed.
   final bool isListening;
+
+  /// What the camera box is doing.
+  final SignCameraStatus cameraStatus;
+
+  /// The live camera box.
+  final Widget cameraView;
 
   /// Switches between Start and Pause.
   final VoidCallback onStartTapped;
@@ -34,6 +42,9 @@ class TranslateCameraCard extends StatelessWidget {
 
   /// Returns the status pill of the camera area.
   Widget _buildStatusBadge() {
+    if (isListening && cameraStatus == SignCameraStatus.running) {
+      return const StatusBadge(text: 'Live', color: AppColors.success);
+    }
     if (isListening) {
       return const StatusBadge(text: 'Ready', color: AppColors.success);
     }
@@ -56,38 +67,6 @@ class TranslateCameraCard extends StatelessWidget {
     return Icons.play_arrow;
   }
 
-  /// Builds the dashed box where the camera preview will appear later.
-  Widget _buildCameraFrame() {
-    return DashedBox(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 32),
-      child: Column(
-        children: [
-          const Icon(
-            Icons.videocam_off_outlined,
-            size: 48,
-            color: AppColors.textMuted,
-          ),
-          const SizedBox(height: 10),
-          const Text(
-            'Camera preview coming soon',
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Keep your hand inside this frame when the camera works.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: AppColors.textMuted, fontSize: 12),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return AppCard(
@@ -101,7 +80,7 @@ class TranslateCameraCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          _buildCameraFrame(),
+          cameraView,
           const SizedBox(height: 12),
           Row(
             children: [
@@ -128,9 +107,9 @@ class TranslateCameraCard extends StatelessWidget {
   }
 }
 
-/// The strip of small buttons that stands in for the camera until the sign
-/// model is added. It carries a Demo tag, because it is not a real
-/// recognition.
+/// The strip of small buttons that stands in for the camera on a phone
+/// without one, or in the emulator. It carries a Demo tag, because it is
+/// not a real recognition.
 class DemoInputCard extends StatelessWidget {
   const DemoInputCard({
     super.key,
@@ -182,7 +161,7 @@ class DemoInputCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           const Text(
-            'Demo input: replaces the camera until the sign model is added.',
+            'Tap letters here when the camera is off or cannot see your hand.',
             style: TextStyle(color: AppColors.textMuted, fontSize: 12),
           ),
           const SizedBox(height: 10),
@@ -202,7 +181,7 @@ class DemoInputCard extends StatelessWidget {
   }
 }
 
-/// The card with the letter the demo strip last set, the Accept button and
+/// The card with the letter the camera last saw, the Accept button and
 /// the look-alike alternative.
 class PredictionCard extends StatelessWidget {
   const PredictionCard({
@@ -307,7 +286,11 @@ class ReplyCard extends StatelessWidget {
     required this.onReplyChanged,
     required this.onMicrophoneTapped,
     required this.onShowInAslTapped,
+    this.isHearing = false,
   });
+
+  /// True while the microphone is listening.
+  final bool isHearing;
 
   /// Holds what the other person types.
   final TextEditingController replyController;
@@ -318,7 +301,7 @@ class ReplyCard extends StatelessWidget {
   /// Called on every key press in the reply field.
   final void Function(String text) onReplyChanged;
 
-  /// Asks for speech to text, which is not ready yet.
+  /// Starts or stops listening to the spoken reply.
   final VoidCallback onMicrophoneTapped;
 
   /// Opens the fingerspelling slideshow of the reply.
@@ -378,8 +361,22 @@ class ReplyCard extends StatelessWidget {
               ),
               IconButton(
                 onPressed: onMicrophoneTapped,
-                icon: const Icon(Icons.mic_none_outlined),
-                tooltip: 'Speak the reply',
+                // The red stop icon makes it plain that the phone is
+                // listening right now.
+                icon: AnimatedSwitcher(
+                  duration: AppMotion.fast,
+                  child: isHearing
+                      ? const Icon(
+                          Icons.stop_circle_outlined,
+                          key: ValueKey<String>('hearing'),
+                          color: AppColors.danger,
+                        )
+                      : const Icon(
+                          Icons.mic_none_outlined,
+                          key: ValueKey<String>('idle'),
+                        ),
+                ),
+                tooltip: isHearing ? 'Stop listening' : 'Speak the reply',
               ),
             ],
           ),

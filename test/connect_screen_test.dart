@@ -20,6 +20,7 @@ import 'package:final_project/screens/connect/register_screen.dart';
 import 'package:final_project/screens/dictionary/sign_detail_screen.dart';
 import 'package:final_project/screens/profile/profile_screen.dart';
 
+import 'platform_fakes.dart';
 import 'test_helpers.dart';
 
 void main() {
@@ -304,17 +305,15 @@ void main() {
       await clearSnackBars(tester);
     });
 
-    testWidgets('Read aloud says that speaking is coming soon', (
-      WidgetTester tester,
-    ) async {
+    testWidgets('Read aloud speaks the message', (WidgetTester tester) async {
       await openSaraChat(tester);
 
       await tester.longPress(find.text('Shall we meet tomorrow?'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Read aloud'));
       await tester.pumpAndSettle();
-      expect(find.text('Speaking aloud is coming soon'), findsOneWidget);
-      await clearSnackBars(tester);
+      expect(PlatformFakes.spokenTexts, ['Shall we meet tomorrow?']);
+      expect(find.text('Speaking aloud is coming soon'), findsNothing);
     });
 
     testWidgets('Attach shares a sign card that opens the dictionary', (

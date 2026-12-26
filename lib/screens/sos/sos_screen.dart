@@ -12,6 +12,7 @@ import 'package:final_project/data/tap_feedback.dart';
 import 'package:final_project/screens/shared/fingerspell_screen.dart';
 import 'package:final_project/screens/shared/large_text_screen.dart';
 import 'package:final_project/screens/sos/emergency_sheet.dart';
+import 'package:final_project/services/text_to_speech_service.dart';
 import 'package:final_project/theme/app_colors.dart';
 import 'package:final_project/theme/app_motion.dart';
 import 'package:final_project/widgets/app_card.dart';
@@ -201,6 +202,23 @@ class _SosScreenState extends State<SosScreen> {
     return () => _confirmDeletePhrase(phrase);
   }
 
+  /// Speaks the message aloud, so a hearing person nearby hears it even
+  /// without looking at the screen.
+  Future<void> _speakMessage() async {
+    String message = _messageText.trim();
+    if (message.isEmpty) {
+      _showMessage('Pick or type a message first');
+      return;
+    }
+    bool isSpeaking = await TextToSpeechService.instance.speak(message);
+    if (!mounted) {
+      return;
+    }
+    if (!isSpeaking) {
+      _showMessage('Speaking aloud is not available on this phone');
+    }
+  }
+
   /// Returns the Full screen action, or null while the message is empty so
   /// the button greys out instead of opening an empty page.
   VoidCallback? _fullScreenAction() {
@@ -324,7 +342,7 @@ class _SosScreenState extends State<SosScreen> {
           child: OutlinedActionButton(
             label: 'Speak',
             icon: Icons.volume_up_outlined,
-            onPressed: () => _showMessage('Speaking aloud is coming soon'),
+            onPressed: _speakMessage,
           ),
         ),
         const SizedBox(width: 12),

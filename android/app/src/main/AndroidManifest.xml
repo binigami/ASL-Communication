@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- The permissions ASL Coms needs. The camera and the microphone are
          also asked for at runtime on Android 6 and newer, so declaring them
@@ -22,6 +23,16 @@
          through CameraManager and gates it behind CAMERA above, so this line
          only matters for older phones. -->
     <uses-permission android:name="android.permission.FLASHLIGHT" />
+
+    <!-- The camera plugin asks for storage on Android 9 and older so it can
+         save photos. ASL Coms only reads live frames and never saves a
+         picture, so the permission is taken out again. -->
+    <uses-permission
+        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        tools:node="remove" />
 
     <!-- The camera and the microphone are declared as optional, so a phone
          without one can still install the app and use the other tabs. -->
@@ -86,6 +97,16 @@
         <intent>
             <action android:name="android.intent.action.SENDTO"/>
             <data android:scheme="smsto"/>
+        </intent>
+
+        <!-- The phone's text to speech engine (flutter_tts) and its speech
+             recogniser (speech_to_text) are separate apps on Android, so
+             they have to be visible to us as well. -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE"/>
+        </intent>
+        <intent>
+            <action android:name="android.speech.RecognitionService"/>
         </intent>
     </queries>
 </manifest>
