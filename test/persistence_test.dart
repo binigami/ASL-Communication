@@ -88,7 +88,7 @@ void main() {
 
   group('AuthStore', () {
     test('the sign-in comes back after a restart', () async {
-      AuthStore.instance.signIn('aaiz@example.com', 'Aaiz');
+      seedDemoChats();
       await AuthStore.instance.save();
 
       await restartAppStores();
@@ -96,10 +96,35 @@ void main() {
       expect(AuthStore.instance.isSignedIn, isTrue);
       expect(AuthStore.instance.email, 'aaiz@example.com');
       expect(AuthStore.instance.name, 'Aaiz');
+      expect(AuthStore.instance.token, 'test-token');
+    });
+
+    test('the server address is kept, even after signing out', () async {
+      AuthStore.instance.setServerUrl('ws://192.168.1.20:8080/ws');
+      seedDemoChats();
+      AuthStore.instance.signOut();
+      await AuthStore.instance.save();
+
+      await restartAppStores();
+
+      expect(AuthStore.instance.serverUrl, 'ws://192.168.1.20:8080/ws');
+      expect(AuthStore.instance.token, '');
+    });
+
+    test('a pre-server sign-in with no token does not count', () async {
+      await StorageService.instance.writeJsonObject(StorageKeys.auth, {
+        'isSignedIn': true,
+        'email': 'old@example.com',
+        'name': 'Old',
+      });
+
+      await restartAppStores();
+
+      expect(AuthStore.instance.isSignedIn, isFalse);
     });
 
     test('signing out is remembered too', () async {
-      AuthStore.instance.signIn('aaiz@example.com', 'Aaiz');
+      seedDemoChats();
       await AuthStore.instance.save();
       AuthStore.instance.signOut();
 
@@ -294,6 +319,8 @@ void main() {
   });
 
   group('ChatStore', () {
+    setUp(seedDemoChats);
+
     test('a new contact comes back after a restart', () async {
       ChatStore.instance.addContact(
         const Contact(
@@ -312,7 +339,7 @@ void main() {
       expect(contact, isNotNull);
       expect(contact!.name, 'Ali');
       expect(contact.email, 'ali@example.com');
-      // The four sample contacts are still there as well.
+      // The four storyboard contacts are still there as well.
       expect(ChatStore.instance.contacts.length, 5);
     });
 
@@ -336,8 +363,10 @@ void main() {
       expect(thread[2].text, 'See you at the library');
       expect(thread[2].isMine, isTrue);
       expect(thread[2].time, DateTime(2026, 5, 4, 11, 30));
-      expect(ChatStore.instance.lastMessageText('sara'),
-          'See you at the library');
+      expect(
+        ChatStore.instance.lastMessageText('sara'),
+        'See you at the library',
+      );
     });
 
     test('a shared sign card keeps its sign id', () async {
@@ -415,13 +444,38 @@ void main() {
       expect(records[0].lengthText(), '01:35');
     });
 
-    test('a brand new install still has the sample storyboard', () async {
+    test('a brand new install starts with no contacts', () async {
+      // Nothing was saved, so the restart finds an empty phone.
       await restartAppStores();
 
-      expect(ChatStore.instance.contacts.length, 4);
-      expect(ChatStore.instance.messagesFor('sara').length, 2);
-      expect(ChatStore.instance.messagesFor('ayesha'), isEmpty);
+      expect(ChatStore.instance.contacts, isEmpty);
+      expect(ChatStore.instance.messagesFor('sara'), isEmpty);
       expect(ChatStore.instance.callRecords, isEmpty);
+    });
+
+    test('the delivery status of a message survives a restart', () async {
+      await ChatStore.instance.save();
+      await restartAppStores();
+
+      List<ChatMessage> thread = ChatStore.instance.messagesFor('sara');
+      expect(thread[1].status, messageStatusDelivered);
+      expect(thread[1].id, 'm2');
+    });
+
+    test('pre-server sample chats without an owner are dropped', () async {
+      await ChatStore.instance.save();
+      await StorageService.instance.remove(StorageKeys.chatOwner);
+
+      await restartAppStores();
+
+      expect(ChatStore.instance.contacts, isEmpty);
+    });
+
+    test('another account signing in starts with empty chats', () async {
+      ChatStore.instance.useAccount('somebody-else');
+
+      expect(ChatStore.instance.contacts, isEmpty);
+      expect(ChatStore.instance.messagesFor('sara'), isEmpty);
     });
   });
 
@@ -469,7 +523,12 @@ void main() {
           developerMode: false,
         ),
       );
-      AuthStore.instance.signIn('ahmar@example.com', 'Ahmar');
+      AuthStore.instance.signIn(
+        userId: 'u9',
+        email: 'ahmar@example.com',
+        name: 'Ahmar',
+        token: 'token-9',
+      );
       FavoritesStore.instance.toggleFavorite('help');
       PhraseStore.instance.addSavedPhrase('I need help');
       ProgressStore.instance.addMistake('k');

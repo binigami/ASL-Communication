@@ -10,7 +10,6 @@
 
 import 'package:flutter/material.dart';
 
-import 'package:final_project/data/chat_store.dart';
 import 'package:final_project/data/phrase_store.dart';
 import 'package:final_project/data/sign_data.dart';
 import 'package:final_project/data/tap_feedback.dart';
@@ -32,6 +31,7 @@ import 'package:final_project/widgets/contact_picker_sheet.dart';
 import 'package:final_project/widgets/outlined_action_button.dart';
 import 'package:final_project/widgets/section_label.dart';
 import 'package:final_project/widgets/sign_camera_view.dart';
+import 'package:final_project/services/connect_service.dart';
 
 /// The key of the demo strip button that adds a space.
 const String spaceKey = 'Space';
@@ -373,7 +373,7 @@ class _LiveTranslatorScreenState extends State<LiveTranslatorScreen> {
       // picker has already told them so.
       return;
     }
-    ChatStore.instance.addMessage(
+    ConnectService.instance.sendMessage(
       contact.id,
       ChatMessage(
         type: messageTypeText,

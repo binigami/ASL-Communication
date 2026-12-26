@@ -1,6 +1,8 @@
 // Stand-ins for the phone features the widget tests cannot reach: the
 // permission dialog, the text to speech voice, the speech recogniser, the
-// vibration motor, the torch and the microphone.
+// vibration motor, the torch, the microphone, the dialler and SMS app, and
+// the server connection (which is unreachable unless a test installs a
+// TestServer from server_harness.dart).
 //
 // In a test there is no Android underneath, so a plugin call would never be
 // answered and the page would wait for ever. These fakes answer straight
@@ -16,6 +18,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:final_project/services/alert_feedback_service.dart';
+import 'package:final_project/services/connect_service.dart';
+import 'package:final_project/services/phone_actions.dart';
+import 'package:final_project/services/socket_service.dart';
 import 'package:final_project/services/sound_detection_service.dart';
 
 /// The numbers permission_handler uses for a permission's status.
@@ -47,6 +52,12 @@ class PlatformFakes {
 
   /// The fake microphone the sound service opens in tests.
   static FakeMicrophone microphone = FakeMicrophone();
+
+  /// Every link handed to the dialler or the SMS app.
+  static final List<Uri> openedLinks = [];
+
+  /// Whether the fake phone can open tel: and sms: links.
+  static bool canOpenLinks = true;
 
   /// The texts the app asked the voice to speak, oldest first.
   static List<String> get spokenTexts {
@@ -123,8 +134,20 @@ void installPlatformFakes() {
   PlatformFakes.vibrationCalls.clear();
   PlatformFakes.torchCalls.clear();
   PlatformFakes.microphone = FakeMicrophone();
+  PlatformFakes.openedLinks.clear();
+  PlatformFakes.canOpenLinks = true;
   AlertFeedbackService.instance.resetForTests();
   resetSoundDetectionForTests();
+  PhoneActions.instance.opener = (Uri uri) async {
+    PlatformFakes.openedLinks.add(uri);
+    return PlatformFakes.canOpenLinks;
+  };
+  SocketService.instance.forgetForTests();
+  ConnectService.instance.forgetForTests();
+  // No real network in tests: a test that needs the server installs one.
+  SocketService.instance.transportFactory = (Uri uri) async {
+    throw StateError('No test server installed');
+  };
 
   TestDefaultBinaryMessenger messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;

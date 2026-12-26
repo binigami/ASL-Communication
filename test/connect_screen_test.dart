@@ -1,7 +1,9 @@
-// Widget tests for the Connect tab: the sign-in and register forms with
-// their validation, the contact list and its search, adding a contact, the
-// chat with replies, copying, sign cards and saved phrases, and the
-// Sign out button on the Profile page.
+// Widget tests for the Connect tab, against the real ASL Coms server logic
+// running in memory (server_harness.dart): signing in and registering with
+// the server's answers, the contact list and its search, adding contacts on
+// both sides, the chat with replies, copying, sign cards and saved phrases,
+// live incoming messages, delivery ticks, presence, the offline outbox and
+// reconnecting, an expired sign-in, and Sign out on the Profile page.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,22 +18,45 @@ import 'package:final_project/models/sign.dart';
 import 'package:final_project/screens/connect/chat_screen.dart';
 import 'package:final_project/screens/connect/connect_home_screen.dart';
 import 'package:final_project/screens/connect/connect_screen.dart';
+import 'package:final_project/screens/connect/login_screen.dart';
 import 'package:final_project/screens/connect/register_screen.dart';
 import 'package:final_project/screens/dictionary/sign_detail_screen.dart';
 import 'package:final_project/screens/profile/profile_screen.dart';
+import 'package:final_project/services/socket_service.dart';
 
 import 'platform_fakes.dart';
+import 'server_harness.dart';
 import 'test_helpers.dart';
 
 void main() {
-  setUp(clearAllStores);
+  late TestServer server;
+  late DemoPeople people;
 
-  /// Opens the Connect tab already signed in.
+  setUp(() {
+    clearAllStores();
+    server = TestServer();
+  });
+
+  /// Sara's id on the test server.
+  String saraId() => people.sara.userId;
+
+  /// Opens the Connect tab signed in to the storyboard on the server.
   Future<void> openSignedInConnect(WidgetTester tester) async {
     useTallTestScreen(tester);
-    AuthStore.instance.signIn('aaiz@example.com', 'Aaiz');
+    people = await signInToDemo(server);
     await tester.pumpWidget(wrapPage(const ConnectScreen()));
     await tester.pumpAndSettle();
+  }
+
+  /// Types into the sign-in form: email, password and server address.
+  Future<void> fillSignIn(
+    WidgetTester tester,
+    String email,
+    String password,
+  ) async {
+    await tester.enterText(nthField(tester, 0), email);
+    await tester.enterText(nthField(tester, 1), password);
+    await tester.enterText(nthField(tester, 2), testServerUrl);
   }
 
   /// Opens the chat with Sara, already signed in.
@@ -42,17 +67,17 @@ void main() {
   }
 
   group('Sign in', () {
-    testWidgets('shows the preview note and the two fields', (
+    testWidgets('shows the form with the server address, no preview note', (
       WidgetTester tester,
     ) async {
       useTallTestScreen(tester);
       await tester.pumpWidget(wrapPage(const ConnectScreen()));
       await tester.pumpAndSettle();
 
-      expect(
-        find.textContaining('Preview: no real account yet'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Preview'), findsNothing);
+      expect(find.text(signInNote), findsOneWidget);
+      expect(find.text('Server address'), findsOneWidget);
+      expect(find.text(defaultServerUrl), findsOneWidget);
       expect(find.text('Sign in'), findsWidgets);
       expect(find.text('Create account'), findsOneWidget);
     });
@@ -70,8 +95,8 @@ void main() {
       expect(find.text('Use at least 6 characters'), findsOneWidget);
       expect(AuthStore.instance.isSignedIn, isFalse);
 
-      await tester.enterText(find.byType(TextFormField).first, 'not-an-email');
-      await tester.enterText(find.byType(TextFormField).last, '12345');
+      await tester.enterText(nthField(tester, 0), 'not-an-email');
+      await tester.enterText(nthField(tester, 1), '12345');
       await tester.tap(find.widgetWithText(ElevatedButton, 'Sign in'));
       await tester.pumpAndSettle();
       expect(
@@ -81,25 +106,65 @@ void main() {
       expect(AuthStore.instance.isSignedIn, isFalse);
     });
 
-    testWidgets('signs in with a valid email and password', (
+    testWidgets('signs in with the right password and loads the contacts', (
       WidgetTester tester,
     ) async {
       useTallTestScreen(tester);
+      server.install();
+      RawClient aaiz = server.registerUser('Aaiz', 'aaiz@example.com');
+      server.registerUser('Sara', 'sara@example.com', hearing: 'Hearing');
+      aaiz.request('addContact', {'email': 'sara@example.com'});
+      aaiz.connection.close();
+
       await tester.pumpWidget(wrapPage(const ConnectScreen()));
       await tester.pumpAndSettle();
-
-      await tester.enterText(
-        find.byType(TextFormField).first,
-        'aaiz@example.com',
-      );
-      await tester.enterText(find.byType(TextFormField).last, 'secret123');
+      await fillSignIn(tester, 'aaiz@example.com', testPassword);
       await tester.tap(find.widgetWithText(ElevatedButton, 'Sign in'));
       await tester.pumpAndSettle();
 
       expect(AuthStore.instance.isSignedIn, isTrue);
       expect(AuthStore.instance.email, 'aaiz@example.com');
+      expect(AuthStore.instance.token, isNotEmpty);
+      expect(AuthStore.instance.serverUrl, testServerUrl);
       expect(find.byType(ConnectHomeScreen), findsOneWidget);
       expect(find.text('Sara'), findsOneWidget);
+      expect(find.text('Connected'), findsOneWidget);
+    });
+
+    testWidgets('a wrong password is refused with the server\'s words', (
+      WidgetTester tester,
+    ) async {
+      useTallTestScreen(tester);
+      server.install();
+      server.registerUser('Aaiz', 'aaiz@example.com');
+      await tester.pumpWidget(wrapPage(const ConnectScreen()));
+      await tester.pumpAndSettle();
+
+      await fillSignIn(tester, 'aaiz@example.com', 'wrong-password');
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Sign in'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Wrong email or password'), findsOneWidget);
+      expect(AuthStore.instance.isSignedIn, isFalse);
+      expect(SocketService.instance.status.value, ConnectionStatus.offline);
+    });
+
+    testWidgets('an unreachable server says how to fix it', (
+      WidgetTester tester,
+    ) async {
+      useTallTestScreen(tester);
+      server.install();
+      server.isReachable = false;
+      await tester.pumpWidget(wrapPage(const ConnectScreen()));
+      await tester.pumpAndSettle();
+
+      await fillSignIn(tester, 'aaiz@example.com', testPassword);
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Sign in'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Cannot reach the server'), findsOneWidget);
+      expect(find.textContaining('same Wi-Fi'), findsOneWidget);
+      expect(AuthStore.instance.isSignedIn, isFalse);
     });
   });
 
@@ -132,6 +197,8 @@ void main() {
       WidgetTester tester,
     ) async {
       useTallTestScreen(tester);
+      server.install();
+      AuthStore.instance.serverUrl = testServerUrl;
       await tester.pumpWidget(wrapPage(const ConnectScreen()));
       await tester.pumpAndSettle();
 
@@ -147,16 +214,46 @@ void main() {
       expect(AuthStore.instance.isSignedIn, isTrue);
       expect(AuthStore.instance.name, 'Aaiz');
       expect(find.byType(ConnectHomeScreen), findsOneWidget);
+      // The account really exists on the server, with a hashed password.
+      expect(server.hub.db.userByEmail('aaiz@example.com'), isNotNull);
+      expect(find.textContaining('No contacts yet'), findsOneWidget);
+    });
+
+    testWidgets('an email that already has an account is refused', (
+      WidgetTester tester,
+    ) async {
+      useTallTestScreen(tester);
+      server.install();
+      server.registerUser('Aaiz', 'aaiz@example.com');
+      await tester.pumpWidget(wrapPage(const ConnectScreen()));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Create account'));
+      await tester.pumpAndSettle();
+      await tester.enterText(nthField(tester, 0), 'Aaiz Two');
+      await tester.enterText(nthField(tester, 1), 'aaiz@example.com');
+      await tester.enterText(nthField(tester, 2), 'secret123');
+      await tester.enterText(nthField(tester, 3), 'secret123');
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Create account'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('An account with that email already exists'),
+        findsOneWidget,
+      );
+      expect(find.byType(RegisterScreen), findsOneWidget);
+      expect(AuthStore.instance.isSignedIn, isFalse);
     });
   });
 
   group('Contacts', () {
-    testWidgets('lists the sample contacts with the storyboard chat', (
+    testWidgets('lists the server contacts with the storyboard chat', (
       WidgetTester tester,
     ) async {
       await openSignedInConnect(tester);
 
-      expect(find.text('Sample data'), findsOneWidget);
+      expect(find.text('Sample data'), findsNothing);
+      expect(find.text('Connected'), findsOneWidget);
       expect(find.text('Sara'), findsOneWidget);
       expect(find.text('Ayesha'), findsOneWidget);
       expect(find.text('Hamza'), findsOneWidget);
@@ -197,11 +294,30 @@ void main() {
         findsOneWidget,
       );
 
+      // Only people with an account can be added.
       await tester.enterText(find.byType(TextFormField), 'bilal@example.com');
       await tester.tap(find.widgetWithText(TextButton, 'Add'));
       await tester.pumpAndSettle();
-      expect(find.text('Bilal added'), findsOneWidget);
+      expect(
+        find.text('No ASL Coms account uses that email yet'),
+        findsOneWidget,
+      );
+      expect(ChatStore.instance.contacts.length, 4);
+      await clearSnackBars(tester);
+
+      RawClient bilal = server.registerUser(
+        'Muhammad Bilal',
+        'bilal@example.com',
+      );
+      await tester.tap(find.byType(FloatingActionButton));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextFormField), 'bilal@example.com');
+      await tester.tap(find.widgetWithText(TextButton, 'Add'));
+      await tester.pumpAndSettle();
+      expect(find.text('Muhammad Bilal added'), findsOneWidget);
       expect(ChatStore.instance.contacts.length, 5);
+      // Bilal's phone was told, because contacts are mutual.
+      expect(bilal.events('contactAdded').single['contact']['name'], 'Aaiz');
       await clearSnackBars(tester);
 
       await tester.tap(find.byType(FloatingActionButton));
@@ -212,6 +328,35 @@ void main() {
       expect(find.text('That contact is already in your list'), findsOneWidget);
       expect(ChatStore.instance.contacts.length, 5);
       await clearSnackBars(tester);
+    });
+
+    testWidgets('somebody adding you appears in the list by itself', (
+      WidgetTester tester,
+    ) async {
+      await openSignedInConnect(tester);
+      RawClient ahmar = server.registerUser('Ahmar', 'ahmar@example.com');
+
+      ahmar.request('addContact', {'email': 'aaiz@example.com'});
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ahmar'), findsOneWidget);
+    });
+
+    testWidgets('online contacts have a dot that follows presence', (
+      WidgetTester tester,
+    ) async {
+      SemanticsHandle semantics = tester.ensureSemantics();
+      await openSignedInConnect(tester);
+      expect(find.bySemanticsLabel(RegExp('Sara, online')), findsOneWidget);
+
+      people.sara.connection.close();
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel(RegExp('Sara, online')), findsNothing);
+      expect(
+        ChatStore.instance.findContact(saraId())!.statusLine,
+        startsWith('Last seen'),
+      );
+      semantics.dispose();
     });
 
     testWidgets('the Calls tab is empty until a call is made', (
@@ -253,6 +398,7 @@ void main() {
     testWidgets('sends a typed message and refuses an empty one', (
       WidgetTester tester,
     ) async {
+      SemanticsHandle semantics = tester.ensureSemantics();
       await openSaraChat(tester);
 
       await tester.tap(find.byTooltip('Send'));
@@ -264,7 +410,97 @@ void main() {
       await tester.tap(find.byTooltip('Send'));
       await tester.pumpAndSettle();
       expect(find.text('See you there'), findsOneWidget);
-      expect(ChatStore.instance.lastMessageText('sara'), 'See you there');
+      expect(ChatStore.instance.lastMessageText(saraId()), 'See you there');
+
+      // It reached Sara's phone, and she is online, so it shows two ticks.
+      expect(
+        people.sara.events('message').last['message']['text'],
+        'See you there',
+      );
+      ChatMessage sent = ChatStore.instance.messagesFor(saraId()).last;
+      expect(sent.status, messageStatusDelivered);
+      expect(sent.id, isNotEmpty);
+      expect(find.bySemanticsLabel(RegExp('Delivered')), findsWidgets);
+      semantics.dispose();
+    });
+
+    testWidgets('a message from Sara appears while the chat is open', (
+      WidgetTester tester,
+    ) async {
+      await openSaraChat(tester);
+
+      people.sara.sendText(AuthStore.instance.userId, 'I am at the door');
+      await tester.pumpAndSettle();
+
+      expect(find.text('I am at the door'), findsOneWidget);
+      expect(
+        ChatStore.instance.messagesFor(saraId()).last.status,
+        messageStatusReceived,
+      );
+    });
+
+    testWidgets('a message written offline waits and sends on reconnect', (
+      WidgetTester tester,
+    ) async {
+      SemanticsHandle semantics = tester.ensureSemantics();
+      await openSaraChat(tester);
+      int saraHadMessages = people.sara.events('message').length;
+
+      server.dropAppConnection();
+      // One frame for the connection to notice, one to redraw the strip.
+      await tester.pump();
+      await tester.pump();
+      expect(
+        find.textContaining('Reconnecting'),
+        findsOneWidget,
+        reason: 'the strip says the connection is gone',
+      );
+
+      await tester.enterText(find.byType(TextField), 'Sent from the lift');
+      await tester.tap(find.byTooltip('Send'));
+      await tester.pump();
+      expect(find.text('Sent from the lift'), findsOneWidget);
+      expect(
+        ChatStore.instance.messagesFor(saraId()).last.status,
+        messageStatusSending,
+      );
+      expect(find.bySemanticsLabel(RegExp('Waiting to send')), findsOneWidget);
+      expect(people.sara.events('message').length, saraHadMessages);
+
+      // The first retry comes after one second and catches up by itself.
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(find.text('Connected'), findsOneWidget);
+      expect(people.sara.events('message').length, saraHadMessages + 1);
+      expect(
+        people.sara.events('message').last['message']['text'],
+        'Sent from the lift',
+      );
+      expect(
+        ChatStore.instance.messagesFor(saraId()).last.status,
+        messageStatusDelivered,
+      );
+      // Sent exactly once: the outbox is empty now.
+      expect(ChatStore.instance.pendingMessages(), isEmpty);
+      semantics.dispose();
+    });
+
+    testWidgets('a message sent while offline at start-up waits too', (
+      WidgetTester tester,
+    ) async {
+      useTallTestScreen(tester);
+      people = await signInToDemo(server);
+      server.isReachable = false;
+      server.dropAppConnection();
+      await tester.pumpWidget(wrapPage(const ConnectScreen()));
+      await tester.pump();
+      await tester.pump();
+      expect(find.textContaining('Reconnecting'), findsOneWidget);
+
+      server.isReachable = true;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.text('Connected'), findsOneWidget);
     });
 
     testWidgets('long press offers Reply, Read aloud and Copy', (
@@ -285,7 +521,7 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Yes');
       await tester.tap(find.byTooltip('Send'));
       await tester.pumpAndSettle();
-      List<ChatMessage> messages = ChatStore.instance.messagesFor('sara');
+      List<ChatMessage> messages = ChatStore.instance.messagesFor(saraId());
       ChatMessage last = messages[messages.length - 1];
       expect(last.text, 'Yes');
       expect(last.replyToText, 'Shall we meet tomorrow?');
@@ -331,7 +567,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Sign card: A'), findsOneWidget);
 
-      List<ChatMessage> messages = ChatStore.instance.messagesFor('sara');
+      List<ChatMessage> messages = ChatStore.instance.messagesFor(saraId());
       ChatMessage last = messages[messages.length - 1];
       expect(last.type, messageTypeAslCard);
       expect(last.signId, 'a');
@@ -364,14 +600,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('I use ASL'));
       await tester.pumpAndSettle();
-      expect(ChatStore.instance.lastMessageText('sara'), 'I use ASL');
+      expect(ChatStore.instance.lastMessageText(saraId()), 'I use ASL');
     });
 
     testWidgets('a call summary shows its transcript', (
       WidgetTester tester,
     ) async {
       useTallTestScreen(tester);
-      AuthStore.instance.signIn('aaiz@example.com', 'Aaiz');
+      seedDemoChats();
       ChatStore.instance.addMessage(
         'sara',
         ChatMessage(
@@ -414,7 +650,8 @@ void main() {
       WidgetTester tester,
     ) async {
       useTallTestScreen(tester);
-      AuthStore.instance.signIn('aaiz@example.com', 'Aaiz');
+      people = await signInToDemo(server);
+      String token = AuthStore.instance.token;
       await tester.pumpWidget(wrapPage(const ProfileScreen()));
       await tester.pumpAndSettle();
 
@@ -433,7 +670,31 @@ void main() {
       await tester.pumpAndSettle();
       expect(AuthStore.instance.isSignedIn, isFalse);
       expect(find.text('Sign in on the Connect tab'), findsOneWidget);
+      // The server forgot the token and this phone forgot the chats.
+      expect(server.hub.db.sessions.containsKey(token), isFalse);
+      expect(ChatStore.instance.contacts, isEmpty);
+      expect(SocketService.instance.status.value, ConnectionStatus.offline);
       await clearSnackBars(tester);
+    });
+
+    testWidgets('a sign-in the server no longer knows asks to sign in', (
+      WidgetTester tester,
+    ) async {
+      useTallTestScreen(tester);
+      people = await signInToDemo(server);
+      await tester.pumpWidget(wrapPage(const ConnectScreen()));
+      await tester.pumpAndSettle();
+      expect(find.byType(ConnectHomeScreen), findsOneWidget);
+
+      // The server's data was wiped, then the connection dropped.
+      server.hub.db.sessions.clear();
+      server.dropAppConnection();
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+
+      expect(AuthStore.instance.isSignedIn, isFalse);
+      expect(find.byType(ConnectHomeScreen), findsNothing);
+      expect(find.textContaining('expired'), findsOneWidget);
     });
   });
 
@@ -452,15 +713,19 @@ void main() {
       expect(find.text('Sign in on the Connect tab first'), findsOneWidget);
       await clearSnackBars(tester);
 
-      AuthStore.instance.signIn('aaiz@example.com', 'Aaiz');
+      people = await signInToDemo(server);
       await tester.tap(find.text('Send to chat'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Ayesha'));
       await tester.pumpAndSettle();
       expect(find.text('Sent to Ayesha'), findsOneWidget);
       expect(
-        ChatStore.instance.lastMessageText('ayesha'),
+        ChatStore.instance.lastMessageText(people.ayesha.userId),
         'Sign card: Thank you',
+      );
+      expect(
+        people.ayesha.events('message').single['message']['signId'],
+        'thank_you',
       );
       await clearSnackBars(tester);
     });

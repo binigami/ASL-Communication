@@ -1,20 +1,26 @@
 // The bottom sheet that opens from the red Emergency button on the SOS page.
-// It holds the two Pakistan emergency numbers and the button that would text
-// the emergency contact from the Profile page. Calling and texting need a
-// package we are not allowed to add yet, so both show a short message.
+// It holds the two Pakistan emergency numbers and the button that texts the
+// emergency contact from the Profile page. The buttons open the phone's own
+// dialler and SMS app with everything filled in; the user still presses
+// call or send there, so a slip of the finger cannot ring the police.
 
 import 'package:flutter/material.dart';
 
 import 'package:final_project/data/profile_store.dart';
 import 'package:final_project/models/user_profile.dart';
 import 'package:final_project/screens/profile/profile_screen.dart';
+import 'package:final_project/services/phone_actions.dart';
 import 'package:final_project/theme/app_colors.dart';
 import 'package:final_project/widgets/outlined_action_button.dart';
 import 'package:final_project/widgets/primary_button.dart';
 import 'package:final_project/widgets/section_label.dart';
 
-/// The message that will be sent to the emergency contact later.
+/// The text the SMS app opens with for the emergency contact.
 const String emergencyTextPreview = 'I am deaf and need help.';
+
+/// The two emergency numbers of Pakistan on the sheet.
+const String rescueNumber = '1122';
+const String policeNumber = '15';
 
 /// Opens the emergency bottom sheet and waits until it is closed, so the
 /// SOS page can refresh the ID badge afterwards.
@@ -44,6 +50,31 @@ class _EmergencySheetState extends State<EmergencySheet> {
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
+  /// Opens the dialler with [number] ready to call.
+  Future<void> _call(String number) async {
+    bool isOpen = await PhoneActions.instance.dial(number);
+    if (!mounted) {
+      return;
+    }
+    if (!isOpen) {
+      _showMessage('This device cannot make phone calls. Dial $number');
+    }
+  }
+
+  /// Opens the SMS app with the emergency text for the contact.
+  Future<void> _textContact(UserProfile profile) async {
+    bool isOpen = await PhoneActions.instance.text(
+      profile.emergencyContactPhone,
+      emergencyTextPreview,
+    );
+    if (!mounted) {
+      return;
+    }
+    if (!isOpen) {
+      _showMessage('This device cannot send text messages');
+    }
+  }
+
   /// Opens the Profile page, where the emergency contact is set, and then
   /// rebuilds this sheet so a new contact appears straight away.
   Future<void> _openProfile() async {
@@ -62,13 +93,13 @@ class _EmergencySheetState extends State<EmergencySheet> {
   }
 
   /// Builds one big emergency call button.
-  Widget _buildCallButton(String label) {
+  Widget _buildCallButton(String label, String number) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: SizedBox(
         width: double.infinity,
         child: ElevatedButton.icon(
-          onPressed: () => _showMessage('Calling is coming soon'),
+          onPressed: () => _call(number),
           style: ElevatedButton.styleFrom(
             backgroundColor: AppColors.danger,
             foregroundColor: Colors.white,
@@ -108,7 +139,7 @@ class _EmergencySheetState extends State<EmergencySheet> {
           child: OutlinedActionButton(
             label: _textContactLabel(profile),
             icon: Icons.sms_outlined,
-            onPressed: () => _showMessage('Texting is coming soon'),
+            onPressed: () => _textContact(profile),
           ),
         ),
         const SizedBox(height: 8),
@@ -168,8 +199,8 @@ class _EmergencySheetState extends State<EmergencySheet> {
               style: TextStyle(color: AppColors.textMuted, fontSize: 13),
             ),
             const SizedBox(height: 12),
-            _buildCallButton('Call 1122 (Rescue)'),
-            _buildCallButton('Call 15 (Police)'),
+            _buildCallButton('Call $rescueNumber (Rescue)', rescueNumber),
+            _buildCallButton('Call $policeNumber (Police)', policeNumber),
             const SizedBox(height: 4),
             const SectionLabel(text: 'Text emergency contact'),
             const SizedBox(height: 10),

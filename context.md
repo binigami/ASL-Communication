@@ -40,7 +40,8 @@
 | `pubspec.yaml` SDK constraint | `sdk: ^3.13.4` |
 | Flutter SDK constraint | *not declared* (only the Dart `sdk:` bound exists) |
 | `flutter analyze` | **No issues found!** — exit code 0 |
-| `flutter test` | **All tests passed!** — 232 tests, exit code 0 |
+| `flutter test` | **All tests passed!** — 256 tests, exit code 0 |
+| `cd server && dart test` | **All tests passed!** — 17 tests, exit code 0 |
 | `flutter build apk --debug` | **✓ Built build/app/outputs/flutter-apk/app-debug.apk** |
 | Lints | `package:flutter_lints/flutter.yaml`, no rule overrides |
 | Analyzer excludes | `build/`, `android/`, `ios/`, `web/`, `windows/`, `macos/`, `linux/` |
@@ -54,14 +55,16 @@ with `tester.ensureVisible()` the way a real user reaches them.
 
 | Area | Files | Lines |
 | --- | --- | --- |
-| `lib/` | 90 Dart files | 15,996 |
-| `test/` | 19 test files + 3 helpers (`test_helpers`, `platform_fakes`, `flutter_test_config`) | 5,433 |
+| `lib/` | 94 Dart files | 17,317 |
+| `test/` | 20 test files + 4 helpers (`test_helpers`, `platform_fakes`, `flutter_test_config`, `server_harness`) | 6,357 |
+| `server/` | 7 Dart files (own package) | 1,223 |
 
 ---
 
 ## 3. Dependencies — Current Reality
 
-Nine third-party packages: one from Phase 1, five from Phase 2, three from Phase 3.
+Eleven third-party packages: one from Phase 1, five from Phase 2, three from Phase 3,
+two from Phase 4.
 
 ```yaml
 environment:
@@ -79,11 +82,16 @@ dependencies:
   record: ^7.2.0               # 7.2.0 — 16 kHz PCM microphone stream for YAMNet
   vibration: ^3.3.0            # 3.3.0 — alert buzz at the slider's amplitude
   torch_light: ^2.0.0          # 2.0.0 — blinking torch on alerts
+  web_socket_channel: ^3.0.3   # 3.0.3 — the one connection to the ASL Coms server
+  url_launcher: ^6.3.3         # 6.3.3 — SOS: tel: and sms: links
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  fake_async: ^1.3.3           # fast-forwards time in the reconnect test
+  asl_coms_server:             # the server's real hub, run in memory by the tests
+    path: server               #   (dev only, not shipped in the app)
 
 flutter:
   uses-material-design: true
@@ -102,7 +110,8 @@ flutter:
 | `yamnet_labels.txt` | 521 AudioSet display names in output order (from `yamnet_class_map.csv`) |
 | `LICENSE_yamnet.txt` | Sources and the Apache-2.0 notice |
 
-Still absent: `web_socket_channel`, `flutter_webrtc` and `url_launcher` (Phases 4–5).
+Still absent: `flutter_webrtc` (Phase 5). The server package depends only on `crypto`
+(plus `test` and `lints` for development).
 
 ---
 
@@ -166,6 +175,14 @@ ASL-Communication/
 ├── analysis_options.yaml
 ├── docs/
 │   └── Group18_ASM1.pdf        ← untracked on purpose (assignment brief)
+├── server/                     ← Phase 4: the ASL Coms WebSocket server (Dart)
+│   ├── bin/server.dart         (49)   entry point; prints the address for the app
+│   ├── lib/src/hub.dart        (456)  protocol: accounts, contacts, chat, presence, signal
+│   ├── lib/src/database.dart   (217)  memory + data/db.json persistence
+│   ├── lib/src/passwords.dart  (59)   PBKDF2-HMAC-SHA256, tokens
+│   ├── lib/src/web_socket_server.dart (78) dart:io HTTP → WebSocket on /ws
+│   ├── test/hub_test.dart      (356)  17 tests incl. a real WebSocket
+│   └── README.md                       how to run, protocol table
 ├── assets/
 │   └── models/                 ← Phase 2: sign model, labels, licence
 ├── android/  ios/  web/  linux/  macos/  windows/
@@ -251,7 +268,7 @@ ASL-Communication/
 │   │   ├── app_motion.dart             (44)   4 durations, 2 curves, Hero tags
 │   │   └── app_theme.dart              (72)   the one light ThemeData
 │   │
-│   ├── services/                       10 files — Phase 2 ML + speech, Phase 3 sound
+│   ├── services/                       13 files — Phase 2 ML + speech, Phase 3 sound, Phase 4 server
 │   │   ├── sign_classifier.dart        (152)  loads the .tflite once, isolate inference
 │   │   ├── camera_frame_converter.dart (210)  YUV/BGRA → cropped, rotated 160×160 RGB
 │   │   ├── prediction_smoother.dart    (113)  N agreeing frames → one committed label
@@ -261,11 +278,15 @@ ASL-Communication/
 │   │   ├── sound_event_detector.dart   (185)  AudioSet names → 6 categories, streaks, cool-down
 │   │   ├── yamnet_classifier.dart      (95)   loads YAMNet once, isolate inference
 │   │   ├── sound_detection_service.dart (402) app-wide mic → YAMNet → onDetection + meter
-│   │   └── alert_feedback_service.dart (129)  vibration amplitude + torch
+│   │   ├── alert_feedback_service.dart (129)  vibration amplitude + torch
+│   │   ├── socket_service.dart         (362)  one WebSocket, request/reply, backoff
+│   │   ├── connect_service.dart        (378)  sign-in, resume → sync → outbox, events
+│   │   └── phone_actions.dart          (53)   tel: / sms: through url_launcher
 │   │
 │   └── widgets/                        15 reusable widgets
 │       ├── app_card.dart               (40)
 │       ├── asl_header.dart             (205)  gradient header + help + Profile
+│       ├── connection_banner.dart      (67)   Connected / Reconnecting / Offline strip
 │       ├── contact_picker_sheet.dart   (99)
 │       ├── dashed_box.dart             (85)   CustomPainter dashed border
 │       ├── message_bubble.dart         (205)
@@ -300,6 +321,8 @@ ASL-Communication/
     ├── speech_services_test.dart       (62)   Phase 2
     ├── sign_classifier_test.dart       (33)   Phase 2 — runs the real model
     ├── sound_detection_test.dart       (208)  Phase 3 — includes the real YAMNet
+    ├── socket_service_test.dart        (258)  Phase 4 — backoff, timeouts, real WebSocket
+    ├── server_harness.dart             (208)  the real hub in memory + RawClient
     ├── test_helpers.dart               (95)   store resets + mock storage
     ├── platform_fakes.dart             (204)  fake permission/TTS/STT/vibration/torch + FakeMicrophone
     └── flutter_test_config.dart        (15)   installs the fakes before every test
@@ -366,9 +389,9 @@ ASL-Communication/
 
 | Store | Holds | Storage key(s) |
 | --- | --- | --- |
-| `AuthStore` | `isSignedIn`, `email`, `name` | `auth` |
+| `AuthStore` | `isSignedIn`, `userId`, `email`, `name`, `hearingStatus`, `token`, `serverUrl` | `auth` |
 | `ProfileStore` | `currentProfile` (`UserProfile`) | `profile` |
-| `ChatStore` | `contacts`, `messagesByContactId`, `callRecords` | `contacts`, `messages`, `call_records` |
+| `ChatStore` | `contacts`, `messagesByContactId`, `callRecords`, `ownerUserId`, `changes` (notifier) | `contacts`, `messages`, `call_records`, `chat_owner` |
 | `FavoritesStore` | `favoriteSignIds` | `favorites` |
 | `PhraseStore` | `savedPhrases` | `saved_phrases` |
 | `ProgressStore` | `attempts`, `mistakesBySignId` | `quiz_attempts`, `sign_mistakes` |
@@ -387,9 +410,11 @@ Deliberate exceptions:
   tests call it in `setUp`. The user-facing resets are separate and do clear the
   phone: `ProfileStore.resetToDefaults()`, `ProgressStore.resetProgress()` (behind
   Learn → Progress → "Reset progress"), `AlertStore.clearLog()` and `AuthStore.signOut()`.
-- **`ChatStore` keeps the sample storyboard on a fresh install.** A storage key that
-  was never written leaves the four sample contacts and Sara's two opening messages in
-  place, so a brand new install still opens on the storyboard we designed.
+- **`ChatStore` is the phone's copy of the server's data** (Phase 4). A fresh install
+  starts empty; old sample chats without an owner are dropped on load; a different
+  account signing in wipes the copy; messages written offline wait with status
+  `sending` and are sent after the next reconnect. Tests that only need something on
+  screen use `seedDemoChats()`; tests of the real flow use `signInToDemo()`.
 
 ### Models
 
@@ -543,11 +568,11 @@ These are the standing rules for every file in `lib/`:
 
 | # | Tab | Built | Real vs. mocked |
 | --- | --- | --- | --- |
-| 0 | **Connect** | Auth gate, login, register, contacts + call-history tabs, chat, call screen | Auth accepts **any** valid email/password and says so on screen. 4 sample contacts; only Sara's thread is seeded. Calls are a `Timer` with one hard-coded `sampleCaption`. |
+| 0 | **Connect** | Auth gate, login (with Server address), register, connection strip, contacts + call-history tabs, chat with ticks, call screen | **Real since Phase 4:** accounts, contacts, presence and chat run on the ASL Coms server, with delivery ticks, live incoming messages, an offline outbox and automatic reconnect. Calls are still a `Timer` with one hard-coded `sampleCaption` (Phase 5). |
 | 1 | **Translate** | Live camera, prediction card, demo letter strip (fallback), word suggestions, situation phrases, message canvas, share-to-chat, large-text view | **Real since Phase 2:** the on-device model reads fingerspelling, committed letters / space / delete type into the message, Flip camera, Speak (TTS) and the reply mic (STT). Words mode is still "(soon)". |
 | 2 | **Learn** | Lessons tab, `PageView` lesson walkthrough, quiz tab, result screen, progress tab, camera practice | Quizzes, scoring, mistake tracking and weakest-sign ranking are **fully real**. Camera practice **checks the user's sign with the live model** (Phase 2). |
 | 3 | **Dictionary** | 3-column grid, search + category + hands filters, favorites chip, detail page with replay, side-by-side compare, Find by Camera | Search, filtering, favorites and compare are **fully real**; Find by Camera opens the sign it recognises (Phase 2). All 46 signs share `placeholderNotes` ("Handshape notes coming soon.") and `placeholderSteps`; images are drawn `SignPlaceholderImage` boxes. |
-| 4 | **SOS** | Speak (real TTS since Phase 2), I AM DEAF badge, auto-scaled message canvas, animated 180° flip, fingerspell slideshow, 6 colour-coded phrase categories, emergency sheet, **Emergency button pinned to the bottom** | Phrases, badge, flip and the timed fingerspelling slideshow are **fully real**, and saved phrases now survive a restart. "Call 1122 (Rescue)", "Call 15 (Police)" and the text-contact button are snackbar stubs — no `tel:`/`sms:` intent yet. |
+| 4 | **SOS** | Speak (real TTS since Phase 2), I AM DEAF badge, auto-scaled message canvas, animated 180° flip, fingerspell slideshow, 6 colour-coded phrase categories, emergency sheet, **Emergency button pinned to the bottom** | Phrases, badge, flip and the timed fingerspelling slideshow are **fully real**, and saved phrases now survive a restart. "Call 1122 (Rescue)" and "Call 15 (Police)" open the dialler and "Text <contact>" opens the SMS app with the message filled in (Phase 4). |
 | 5 | **Alerts** | Listening toggle, level meter, 6 category switches, vibration/flash sliders, test alert, 50-entry log | **Fully real since Phase 3:** the microphone is scored by YAMNet; a detected sound opens the flashing alert over any tab, with real vibration strength and an optional blinking torch; live meter; settings (now including Flashlight) and the log persist. Only while the app is open. |
 | — | **Profile** | Name, hearing status, badge text, emergency contact, speech language + rate, developer mode, About card with Group 18 | Form, validation **and saving** are fully real — the profile now survives a restart. |
 
@@ -558,7 +583,6 @@ Removed in Phase 2: the three camera placeholders, all three
 `'Camera is coming soon'`. Still in the code:
 
 - `'Camera is coming soon'` — `call_screen.dart:271` (Phase 5)
-- `'Calling is coming soon'` / `'Texting is coming soon'` — `emergency_sheet.dart:71`, `:111`
 - `'Comparison notes coming soon.'` — `compare_screen.dart:198`
 - `'Image coming soon'` — `sign_placeholder_image.dart:154`
 - `placeholderNotes` / `placeholderSteps` — `sign_data.dart:9–14`
@@ -568,8 +592,8 @@ Removed in Phase 2: the three camera placeholders, all three
 
 ## 10. Target Backend & ML Plan
 
-This is the contract for Phases 1–5. 10.1 (Phase 1), 10.2 and 10.3 (Phase 2) and 10.4
-(Phase 3) are built.
+This is the contract for Phases 1–5. 10.1 (Phase 1), 10.2 and 10.3 (Phase 2), 10.4
+(Phase 3) and 10.5 (Phase 4) are built; only 10.6 remains.
 
 ### 10.1 Local persistence — `shared_preferences` ✅ **done in Phase 1**
 
@@ -578,12 +602,12 @@ See §6 "The seven stores" and "Storage layer" above for how it was built. Shape
 | Store | Key | Shape |
 | --- | --- | --- |
 | `ProfileStore` | `profile` | JSON object |
-| `AuthStore` | `auth` | JSON object (email, name, signed-in flag) |
+| `AuthStore` | `auth` | JSON object (user id, email, name, hearing status, token, server address) |
 | `FavoritesStore` | `favorites` | `List<String>` of sign ids |
 | `PhraseStore` | `saved_phrases` | `List<String>` |
 | `ProgressStore` | `quiz_attempts`, `sign_mistakes` | JSON array / JSON map |
 | `AlertStore` | `alert_settings`, `sound_log` | JSON object / JSON array (≤50) |
-| `ChatStore` | `contacts`, `messages`, `call_records` | JSON, until the server owns them |
+| `ChatStore` | `contacts`, `messages`, `call_records`, `chat_owner` | JSON copy of the server's data, plus the outbox |
 
 ### 10.2 On-device ML — sign recognition ✅ **done in Phase 2**
 
@@ -660,19 +684,33 @@ record: 16 kHz mono PCM16, auto-gain / echo cancel / noise suppression off
   `suspend()` / `resume()`.
 - Needs `RECORD_AUDIO`, `VIBRATE` and `FLASHLIGHT`, all declared since Phase 1.
 
-### 10.5 Real-time backend — WebSockets
+### 10.5 Real-time backend — WebSockets ✅ **done in Phase 4**
 
-- **`web_socket_channel`** against a small self-hosted server for auth, contacts,
-  presence, chat delivery and WebRTC signalling.
-- One `SocketService` singleton owns the connection, reconnect/backoff, and a stream per
-  topic; screens keep using `setState()` on top of a `StreamSubscription`, so the plain
-  architecture survives intact.
-- `ChatStore`'s sample contacts and messages give way to server data; `shared_preferences`
-  keeps the last-known copy for offline viewing.
-- `AuthStore` starts enforcing real credentials, and the "Preview: no real account yet"
-  caption on the login screen comes out.
-- SOS gains genuine `tel:` and `sms:` intents (`CALL_PHONE` is not needed if we hand the
-  dialler a pre-filled number rather than placing the call ourselves).
+```
+app: ConnectService ──► SocketService ──► WebSocketTransport ══ ws://<laptop>:8080/ws ══► server/
+                  ◄── events stream ◄──                                                   AslComsServer
+                                                                                          → ChatHub
+                                                                                          → HubDatabase (data/db.json)
+```
+
+- **Server** (`server/`, plain Dart + `crypto`): register / login / resume / logout,
+  `sync`, mutual `addContact`, `send` with delivery receipts (immediately to an online
+  recipient, otherwise on their next sync), presence pushes, and a `signal` relay for
+  Phase 5. PBKDF2-HMAC-SHA256 password hashes with a random salt, random tokens, input
+  validation, a 256 KB frame limit, and JSON-file persistence. Protocol table in
+  `server/README.md`.
+- **App**: `SocketService` (request/reply by id, 10 s timeout, reconnect after
+  1-2-4-8-15-30 s, Retry) and `ConnectService` (resume → sync → send the outbox on every
+  connect; events → `ChatStore`). Screens stay `setState()` on top of
+  `ChatStore.changes` and `SocketService.status`, so no state-management package was
+  added.
+- **Server address**: typed on the sign-in page and saved. The default is
+  `--dart-define=ASL_SERVER=…`, or `ws://10.0.2.2:8080/ws` for the emulator.
+- **SOS**: `PhoneActions` opens `tel:1122`, `tel:15` and `sms:<contact>?body=…` in the
+  phone's own apps. The user confirms there, so neither `CALL_PHONE` nor `SEND_SMS`
+  is needed.
+- **Security note**: `ws://` is plain text, fine on a home or lab Wi-Fi only. Use
+  `wss://` behind TLS before going online. The app already accepts `wss://` addresses.
 
 ### 10.6 Calls — WebRTC with bidirectional live subtitles
 
@@ -723,13 +761,21 @@ real-integration work of Phases 2–6, plus a short tail of housekeeping.
     alerts on every tab, live meter, real vibration strength, working torch. 21 new or
     rewritten tests, including the real YAMNet hearing a synthetic smoke alarm.
 
+### Closed in Phase 4
+
+11. ~~Any email and password accepted; sample contacts; messages only on this phone;
+    SOS snackbar stubs~~ → real accounts, contacts, presence and chat on the ASL Coms
+    server with delivery ticks and an offline outbox; SOS opens the dialler and the SMS
+    app. 17 server tests, 24 new or rewritten app tests, including a real-WebSocket run.
+
 ### Still open
 
-1. **No sockets or WebRTC** — Phases 4–5.
-2. **Phases 2 and 3 have not run on a real phone yet** — no device was connected. Camera
-   orientation, sign recognition quality, the smoother thresholds and the sound
-   thresholds all need a real-device pass. iOS also still needs the permission_handler
-   Podfile macros (camera, microphone, speech).
+1. **No WebRTC** — Phase 5. The signalling relay is ready (`ConnectService.sendSignal`
+   and `signalListeners`).
+2. **Phases 2–4 have not run on real phones yet** — no device was connected. Camera
+   orientation, sign recognition quality, the smoother and sound thresholds, and a
+   two-phone chat over Wi-Fi all need a real-device pass. iOS also still needs the
+   permission_handler Podfile macros (camera, microphone, speech).
 3. Sound alerts only work while the app is open (no foreground service).
 4. All 46 signs still share `placeholderNotes` / `placeholderSteps`, and images are
    still drawn `SignPlaceholderImage` boxes (Phase 6).
@@ -739,6 +785,8 @@ real-integration work of Phases 2–6, plus a short tail of housekeeping.
 7. Release builds are signed with the **debug** keystore (Phase 6).
 8. Phase 5 will need `MODIFY_AUDIO_SETTINGS` and `ACCESS_NETWORK_STATE` added to the
    manifest for `flutter_webrtc`.
-9. `ChatStore` writes all three of its lists on every single message. That is fine at
-   storyboard size and will stop mattering when the WebSocket server takes ownership of
-   contacts and messages in Phase 4; it is not worth optimising before then.
+9. `ChatStore` still writes its whole copy to `shared_preferences` on every change.
+   That's fine for a class project's chat sizes; with thousands of messages, a
+   database such as `sqflite` would be the next step.
+10. The server is plain `ws://` and keeps its data in one JSON file. That is right for a
+    lab demo; it needs TLS and a real database before public use.

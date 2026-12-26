@@ -5,7 +5,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:final_project/data/auth_store.dart';
 import 'package:final_project/data/chat_store.dart';
 import 'package:final_project/models/call_record.dart';
 import 'package:final_project/models/chat_message.dart';
@@ -16,12 +15,15 @@ import 'package:final_project/screens/connect/chat_screen.dart';
 import 'test_helpers.dart';
 
 void main() {
-  setUp(clearAllStores);
+  setUp(() {
+    clearAllStores();
+    seedDemoChats();
+  });
 
   /// Returns the contact the call tests use.
   Contact saraContact() {
     Contact? sara = ChatStore.instance.findContact('sara');
-    // Sara is one of the four sample contacts, so she is always there.
+    // seedDemoChats puts Sara in the list before every test.
     return sara!;
   }
 
@@ -193,7 +195,7 @@ void main() {
     WidgetTester tester,
   ) async {
     useTallTestScreen(tester);
-    AuthStore.instance.signIn('aaiz@example.com', 'Aaiz');
+    seedDemoChats();
     await tester.pumpWidget(wrapPage(ChatScreen(contact: saraContact())));
     await tester.pumpAndSettle();
 
@@ -220,7 +222,7 @@ void main() {
     WidgetTester tester,
   ) async {
     useTallTestScreen(tester);
-    AuthStore.instance.signIn('aaiz@example.com', 'Aaiz');
+    seedDemoChats();
     await tester.pumpWidget(wrapPage(ChatScreen(contact: saraContact())));
     await tester.pumpAndSettle();
 

@@ -17,6 +17,7 @@ import 'package:final_project/widgets/outlined_action_button.dart';
 import 'package:final_project/widgets/primary_button.dart';
 import 'package:final_project/widgets/section_label.dart';
 import 'package:final_project/widgets/tag_pill.dart';
+import 'package:final_project/services/connect_service.dart';
 
 /// The Profile page of ASL Coms.
 class ProfileScreen extends StatefulWidget {
@@ -588,10 +589,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  /// Closes the dialog and signs the user out.
-  void _signOut(BuildContext dialogContext) {
+  /// Closes the dialog and signs the user out, on the server and on this
+  /// phone. The saved chats are wiped, so the next person to use the phone
+  /// does not see them.
+  Future<void> _signOut(BuildContext dialogContext) async {
     Navigator.pop(dialogContext);
-    AuthStore.instance.signOut();
+    await ConnectService.instance.signOut();
+    if (!mounted) {
+      return;
+    }
     // The card reads the store, so an empty setState redraws it.
     setState(() {});
     ScaffoldMessenger.of(context)

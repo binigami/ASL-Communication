@@ -7,7 +7,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import 'package:final_project/data/chat_store.dart';
 import 'package:final_project/data/favorites_store.dart';
 import 'package:final_project/data/sign_data.dart';
 import 'package:final_project/data/tap_feedback.dart';
@@ -25,6 +24,7 @@ import 'package:final_project/widgets/outlined_action_button.dart';
 import 'package:final_project/widgets/section_label.dart';
 import 'package:final_project/widgets/sign_placeholder_image.dart';
 import 'package:final_project/widgets/tag_pill.dart';
+import 'package:final_project/services/connect_service.dart';
 
 /// The page that shows everything we know about one sign.
 class SignDetailScreen extends StatefulWidget {
@@ -179,7 +179,7 @@ class _SignDetailScreenState extends State<SignDetailScreen> {
       // picker has already told them so.
       return;
     }
-    ChatStore.instance.addMessage(
+    ConnectService.instance.sendMessage(
       contact.id,
       ChatMessage(
         type: messageTypeAslCard,

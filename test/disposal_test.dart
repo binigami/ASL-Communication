@@ -73,8 +73,9 @@ void main() {
 
   testWidgets('the call screen cancels its timer', (WidgetTester tester) async {
     useTallTestScreen(tester);
+    seedDemoChats();
     Contact? sara = ChatStore.instance.findContact('sara');
-    // Sara is one of the four sample contacts, so she is always there.
+    // seedDemoChats has just put Sara in the list.
     await tester.pumpWidget(
       wrapPage(CallScreen(contact: sara!, isVideo: true)),
     );

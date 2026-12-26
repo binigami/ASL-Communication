@@ -5,6 +5,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:final_project/data/auth_store.dart';
+import 'package:final_project/data/chat_store.dart';
 import 'package:final_project/screens/connect/connect_home_screen.dart';
 import 'package:final_project/screens/connect/login_screen.dart';
 import 'package:final_project/theme/app_colors.dart';
@@ -46,6 +47,26 @@ class _ConnectScreenState extends State<ConnectScreen> {
         Expanded(child: LoginScreen(onSignedIn: _onSignedIn)),
       ],
     );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    // The server can sign the user out (an expired token), so the tab
+    // redraws whenever the chats change.
+    ChatStore.instance.changes.addListener(_onChatsChanged);
+  }
+
+  @override
+  void dispose() {
+    ChatStore.instance.changes.removeListener(_onChatsChanged);
+    super.dispose();
+  }
+
+  void _onChatsChanged() {
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   @override

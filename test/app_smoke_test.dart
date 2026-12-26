@@ -22,6 +22,7 @@ import 'package:final_project/screens/profile/profile_screen.dart';
 import 'package:final_project/screens/shared/fingerspell_screen.dart';
 import 'package:final_project/screens/shared/large_text_screen.dart';
 
+import 'server_harness.dart';
 import 'test_helpers.dart';
 
 void main() {
@@ -289,11 +290,18 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
 
+    // Sara's account and the contact exist on the test server.
+    TestServer server = TestServer()..install();
+    RawClient aaiz = server.registerUser('Aaiz', 'aaiz@example.com');
+    server.registerUser('Sara', 'sara@example.com', hearing: 'Hearing');
+    aaiz.request('addContact', {'email': 'sara@example.com'});
+    aaiz.connection.close();
+
     await tester.enterText(
-      find.byType(TextFormField).first,
+      find.byType(TextFormField).at(0),
       'aaiz@example.com',
     );
-    await tester.enterText(find.byType(TextFormField).last, 'secret123');
+    await tester.enterText(find.byType(TextFormField).at(1), testPassword);
     await tester.tap(find.widgetWithText(ElevatedButton, 'Sign in'));
     await tester.pumpAndSettle();
     expect(AuthStore.instance.isSignedIn, isTrue);

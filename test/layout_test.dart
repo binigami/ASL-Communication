@@ -9,7 +9,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:final_project/app.dart';
 import 'package:final_project/data/alert_store.dart';
-import 'package:final_project/data/auth_store.dart';
 import 'package:final_project/data/chat_store.dart';
 import 'package:final_project/data/phrase_store.dart';
 import 'package:final_project/data/profile_store.dart';
@@ -36,6 +35,7 @@ import 'package:final_project/screens/profile/profile_screen.dart';
 import 'package:final_project/screens/shared/fingerspell_screen.dart';
 import 'package:final_project/screens/shared/large_text_screen.dart';
 
+import 'server_harness.dart';
 import 'test_helpers.dart';
 
 /// One phone size to draw every screen at.
@@ -79,7 +79,8 @@ void main() {
     return sign!;
   }
 
-  /// Returns the contact with this id. Every id used here is sample data.
+  /// Returns the contact with this id. Every id used here comes from
+  /// seedDemoChats().
   Contact contactOf(String contactId) {
     Contact? contact = ChatStore.instance.findContact(contactId);
     return contact!;
@@ -88,7 +89,7 @@ void main() {
   /// Fills the stores, so the pages are drawn with content and not only
   /// with their empty states.
   void fillStores() {
-    AuthStore.instance.signIn('aaiz@example.com', 'Aaiz');
+    seedDemoChats();
     PhraseStore.instance.addSavedPhrase('Please write it down for me');
     ProfileStore.instance.saveProfile(
       const UserProfile(
@@ -186,7 +187,7 @@ void main() {
         text: 'Good morning',
         pageKey: 'sos',
       ),
-      'Register': const RegisterScreen(),
+      'Register': const RegisterScreen(serverUrl: testServerUrl),
       'Connect signed in': const ConnectScreen(),
       'Chat': ChatScreen(contact: contactOf('sara')),
       'Call video': CallScreen(contact: contactOf('sara'), isVideo: true),
@@ -386,7 +387,7 @@ void main() {
     Map<String, Widget> keyboardPages = {
       'Chat': ChatScreen(contact: contactOf('sara')),
       'Call': CallScreen(contact: contactOf('sara'), isVideo: true),
-      'Register': const RegisterScreen(),
+      'Register': const RegisterScreen(serverUrl: testServerUrl),
       'Profile': const ProfileScreen(),
     };
     for (String name in keyboardPages.keys) {

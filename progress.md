@@ -1,18 +1,21 @@
 # ASL Coms — Development Progress Tracker
 
-**Current state:** Phases 0–3 done. Live camera sign recognition, text to speech, speech
-to text and real sound alerts work; the backend and calls are still mocked.
-**Last updated:** Phase 3 complete, 2026-12-26
+**Current state:** Phases 0–4 done. Live camera sign recognition, text to speech, speech
+to text, real sound alerts, real accounts, contacts and chat on the ASL Coms server, and
+real SOS call/text actions all work. Only the calls themselves (Phase 5) are still mocked.
+**Last updated:** Phase 4 complete, 2026-12-26
 **Toolchain:** Flutter 3.47.5 stable · Dart 3.13.4
 
 | Gate | Result |
 | --- | --- |
 | `flutter analyze` | **No issues found!** — exit 0 |
-| `flutter test` | **All tests passed!** — 232 tests — exit 0 |
+| `flutter test` | **All tests passed!** — 256 tests — exit 0 |
+| `cd server && dart test` | **All tests passed!** — 17 tests — exit 0 |
 | `flutter build apk --debug` | **✓ Built app-debug.apk** (both models + LiteRT native libs inside) |
-| `lib/` | 90 Dart files · 15,996 lines |
-| `test/` | 19 test files + 3 helpers · 5,433 lines |
-| Third-party packages | **9** — `shared_preferences`, `camera`, `flutter_litert`, `flutter_tts`, `speech_to_text`, `permission_handler`, `record`, `vibration`, `torch_light` |
+| `lib/` | 94 Dart files · 17,317 lines |
+| `test/` | 20 test files + 4 helpers · 6,357 lines |
+| `server/` | 7 Dart files · 1,223 lines (its own package) |
+| Third-party packages (app) | **11** — `shared_preferences`, `camera`, `flutter_litert`, `flutter_tts`, `speech_to_text`, `permission_handler`, `record`, `vibration`, `torch_light`, `web_socket_channel`, `url_launcher` |
 | Real-device run | **Not yet** — no phone or emulator was connected; see the Phase 2 and 3 notes |
 
 ---
@@ -24,7 +27,7 @@ to text and real sound alerts work; the backend and calls are still mocked.
 - [x] **Phase 1 (Wiring)** — Android config + real `shared_preferences` persistence + UI/microinteraction polish
 - [x] **Phase 2** — Live Camera + ASL TFLite (`flutter_litert`) + TTS/STT on Translate, Camera Practice, Find by Camera
 - [x] **Phase 3** — Real environmental sound alerts (YAMNet `.tflite` + mic stream + vibration + torch + overlay)
-- [ ] **Phase 4** — Real-time backend (WebSockets for auth/contacts/chat + SOS `tel:`/`sms:` actions)
+- [x] **Phase 4** — Real-time backend (WebSockets for auth/contacts/chat + SOS `tel:`/`sms:` actions)
 - [ ] **Phase 5** — Real WebRTC voice & video calls with live sign-to-text subtitles and speech-to-text captions
 - [ ] **Phase 6** — Final cleanup, real-device testing, `README.md`, `LECTURE_MAP.md`
 
@@ -379,27 +382,115 @@ cancellation) · `sign_filter_test` · `word_suggester_test` · `test_helpers`.
 
 ---
 
+## ✅ DONE — Phase 4: Real-Time Backend + SOS Actions
+
+### 4a. The server (`server/`, its own Dart package)
+
+- [x] **Plain Dart**, the same language as the app: a `dart:io` HTTP server that
+      upgrades `/ws` to WebSockets, plus one dependency, `crypto`. Run it with
+      `cd server && dart pub get && dart run bin/server.dart`. It prints the address to
+      type into the app (emulator `ws://10.0.2.2:8080/ws`, or the laptop's Wi-Fi IP).
+      `GET /` answers "ASL Coms server" so a phone's browser can check it can reach it.
+      See `server/README.md`.
+- [x] `lib/src/hub.dart` — the protocol logic, with no sockets inside. Requests:
+      `register`, `login`, `resume` (token), `logout`, `sync` (contacts + all messages),
+      `addContact` (by email, mutual), `send`, `signal` (relay for Phase 5), `ping`.
+      Pushed events: `message`, `delivered`, `presence`, `contactAdded`, `signal`.
+      Input is validated (email, name, password ≥ 6, message types, text ≤ 2000 chars,
+      frames ≤ 256 KB). Failed sign-ins say "Wrong email or password" whether or not
+      the email has an account, so the server doesn't reveal which emails are
+      registered.
+- [x] `lib/src/passwords.dart` — PBKDF2-HMAC-SHA256 (20,000 rounds) with a random salt,
+      constant-time comparison, and random tokens from `Random.secure()`. The password
+      itself is never stored.
+- [x] `lib/src/database.dart` — accounts, tokens, contacts and messages in memory,
+      saved to `data/db.json` 0.5 s after a change (written to a temporary file and
+      renamed). `data/` is git-ignored.
+- [x] Delivery: an online recipient gets the message pushed immediately and the sender
+      gets `delivered`. An offline recipient gets it in their next `sync`, and the
+      sender's tick turns double at that moment.
+- [x] **17 server tests** (`dart test`), including one over a real WebSocket.
+
+### 4b. The app
+
+- [x] `services/socket_service.dart` — one connection: `request()` matches each reply by
+      id and times out after 10 s; pushed frames come out of a stream; it reconnects
+      after **1, 2, 4, 8, 15, then every 30 s**; and there's a Retry button. The
+      transport is a seam (`WebSocketTransport` in the app, an in-memory pipe in tests).
+      It also parses typed addresses (`192.168.1.20` → `ws://192.168.1.20:8080/ws`).
+- [x] `services/connect_service.dart` — sign in, register and sign out. On **every**
+      (re)connect it runs `resume` with the saved token, then `sync`, then sends the
+      outbox. It also turns pushed events into store changes, and holds signal
+      listeners for Phase 5.
+- [x] `AuthStore` — keeps the user id, the token and the server address. The password
+      is never saved. A pre-Phase-4 "sign-in" without a token no longer counts.
+- [x] `ChatStore` — the phone's copy of the server data, for reading offline. The
+      **sample contacts are gone**. It has an outbox (`status: sending`),
+      `confirmSent`, `markDelivered`, `setPresence` and `applySync`, and a `changes`
+      notifier so open screens redraw live. When a different account signs in on the
+      same phone, the chats are wiped, and Sign out wipes them too.
+- [x] `ChatMessage` gained `id`, `clientId` and `status`: a clock while sending, one
+      tick once the server has it, two ticks once it's on the other phone. Each has a
+      spoken label. `Contact` gained `isOnline`.
+- [x] Screens:
+  - Sign-in has a **Server address** field, a busy state and the server's own error
+    messages.
+  - Register creates the account on the server.
+  - The Hub has a connection strip (Connected / Reconnecting… / Offline, with Retry),
+    adds contacts through the server, shows an empty state and green online dots.
+  - The chat redraws when messages arrive and shows ticks.
+  - Profile → Sign out signs out on the server too.
+  - Call summaries, Translate → Share to chat and Dictionary → Send to chat all go
+    through the server.
+  - The Preview note, both "Sample data" bars and the Firebase line in quick help are
+    gone.
+- [x] **SOS** — `services/phone_actions.dart` (`url_launcher`): "Call 1122 / 15" opens
+      the dialler with the number filled in, and "Text <contact>" opens the SMS app with
+      "I am deaf and need help." The user still presses call or send, so no
+      `CALL_PHONE` or `SEND_SMS` permission is needed. A device without a dialler says
+      "Dial 1122".
+- [x] **No new Android permissions**: `INTERNET` and the `tel:` / `sms:` / `smsto:`
+      queries have been there since Phase 1. `dart:io` sockets don't enforce Android's
+      cleartext policy, so `ws://` to a laptop on the same Wi-Fi works without a manifest
+      change.
+
+### 4c. Tests — 256 app tests (+24) and 17 server tests
+
+- [x] `test/server_harness.dart` runs the **real hub from `server/`** inside the app's
+      tests through an in-memory pipe (`asl_coms_server` is a path **dev** dependency,
+      so it is not shipped in the app). `RawClient` plays "the other phone", and
+      `signInToDemo()` rebuilds the old storyboard (Aaiz, Sara, Ayesha, Hamza, Maryam)
+      as real accounts.
+- [x] `connect_screen_test` covers:
+  - sign-in, a wrong password, an unreachable server, register, and a duplicate email
+  - adding an unknown contact (refused), then a real one, with the other side notified
+  - being added by somebody else
+  - online dots following presence
+  - a message reaching Sara with two ticks, and an incoming message appearing live
+  - **offline → clock → automatic reconnect → sent exactly once, delivered**
+  - Retry after start-up offline, an expired sign-in, and Sign out clearing the token
+    on the server and the chats on the phone
+- [x] `socket_service_test`: address parsing, the server's error words, the 10 s timeout,
+      the **exact backoff schedule** (with `fake_async`), JSON mapping, and **an end-to-end
+      run over a real WebSocket on localhost** (two accounts, one message delivered).
+- [x] `sos_screen_test`: the exact `tel:1122`, `tel:15` and `sms:+92…?body=…` links, and the
+      "no dialler" fallback. `persistence_test`: the token and server address survive a
+      restart, old tokenless sign-ins and owner-less sample chats are dropped, and a
+      different account starts empty.
+- [x] Screen tests that only need something to show use `seedDemoChats()` (no server).
+
+### 4d. Still to check on real phones (no device was available)
+
+- [ ] Two phones on the same Wi-Fi as the laptop: sign up on both, add each other, chat,
+      watch the ticks and the online dots, then switch one phone's Wi-Fi off and on.
+- [ ] If the phone can't reach the laptop, allow port 8080 through the laptop firewall,
+      and check `http://<laptop IP>:8080/` in the phone's browser.
+- [ ] Before using it over the internet: put the server behind TLS (`wss://`). Plain
+      `ws://` is only for a home or lab Wi-Fi.
+
+---
+
 ## ⏳ REMAINING PHASES
-
-### Phase 4 — Real-Time Backend (WebSockets) + SOS Actions
-
-- [ ] Add `web_socket_channel` and `url_launcher`. `INTERNET` and the `tel:`/`sms:`
-      `<queries>` entries are already declared.
-- [ ] Stand up the WebSocket server (auth, contacts, presence, chat relay, and the
-      signalling channel Phase 5 will reuse).
-- [ ] Build `SocketService`: one connection, reconnect with backoff, a stream per topic.
-      Screens keep `setState()` on top of a `StreamSubscription` — no state-management
-      package enters the project.
-- [ ] **Auth** — make `AuthStore` enforce real credentials; delete the
-      "Preview: no real account yet. Any valid email and password works." caption.
-- [ ] **Contacts** — replace the 4 sample contacts with server data; keep the
-      `shared_preferences` copy for offline viewing.
-- [ ] **Chat** — real delivery and receipt for text, ASL-card and call-summary messages;
-      remove the "sample data" captions from `chat_screen` and `connect_home_screen`.
-- [ ] **SOS** — launch genuine `tel:` intents for 1122 (Rescue) and 15 (Police) and a
-      pre-filled `sms:` to the emergency contact, replacing `'Calling is coming soon'`
-      and `'Texting is coming soon'`.
-- [ ] Handle offline/reconnect states honestly in the UI.
 
 ### Phase 5 — Real WebRTC Voice & Video Calls with Live Subtitles
 
@@ -474,10 +565,24 @@ cancellation) · `sign_filter_test` · `word_suggester_test` · `test_helpers`.
   `SoundDetectionService` that opens alerts over any tab; real vibration strength and a
   blinking torch; Alerts page fully live. `flutter analyze` clean, `flutter test`
   232/232 green, debug APK builds with no new permissions. Not yet run on a real device.
+- **Phase 4 (2026-12-26)** — Dart WebSocket server in `server/` (accounts with PBKDF2
+  hashes, tokens, mutual contacts, presence, chat with delivery receipts, offline
+  delivery, signalling relay, JSON-file persistence; 17 tests). App: `SocketService`
+  with reconnect backoff, `ConnectService` with resume → sync → outbox on every
+  reconnect, live chat with ticks, honest connection strip, sample data removed; SOS
+  opens the dialler and the SMS app. `flutter test` 256/256, `dart test` 17/17, analyzer
+  clean, debug APK builds with no new permissions. Not yet run on real devices.
 
 ---
 
 ## Notes for the next phase
+
+- **Phase 5 signalling is already in place**: `ConnectService.sendSignal(contactId,
+  data)` relays any JSON to an online contact, and `ConnectService.signalListeners`
+  receives it. WebRTC offers, answers and ICE candidates go through that.
+- Run the server before testing the Connect tab on a phone: `cd server && dart run
+  bin/server.dart`, then type the printed address on the sign-in page (or build with
+  `--dart-define=ASL_SERVER=ws://<ip>:8080/ws`).
 
 - Phase 4/5 can reuse the Phase 2/3 patterns: one singleton service per connection,
   `ValueNotifier`s that screens listen to with `ValueListenableBuilder`, a factory seam

@@ -15,6 +15,20 @@ const String messageTypeAslCard = 'aslCard';
 /// The summary a finished call leaves in the chat.
 const String messageTypeCallSummary = 'callSummary';
 
+/// Delivery states of a message the user sent. The chat bubble shows them
+/// as a clock (sending), one tick (sent) and two ticks (delivered).
+/// Waiting on this phone for a connection; sent again when it returns.
+const String messageStatusSending = 'sending';
+
+/// Stored on the server.
+const String messageStatusSent = 'sent';
+
+/// Arrived on the other person's phone.
+const String messageStatusDelivered = 'delivered';
+
+/// A message the other person sent to the user.
+const String messageStatusReceived = 'received';
+
 /// One message of one chat.
 class ChatMessage {
   const ChatMessage({
@@ -27,6 +41,9 @@ class ChatMessage {
     this.callDurationSeconds = 0,
     this.isVideoCall = false,
     this.transcriptLines = const [],
+    this.id = '',
+    this.clientId = '',
+    this.status = messageStatusSent,
   });
 
   /// 'text', 'aslCard' or 'callSummary'.
@@ -56,6 +73,34 @@ class ChatMessage {
   /// The lines of the call transcript, for a callSummary message.
   final List<String> transcriptLines;
 
+  /// The server's id for the message, or '' while it is still on its way.
+  final String id;
+
+  /// This phone's own id for a message it sent, so the server's answer can
+  /// be matched to the bubble already on screen.
+  final String clientId;
+
+  /// One of the messageStatus constants above.
+  final String status;
+
+  /// Returns a copy with the server's id, time and a new status.
+  ChatMessage copyWith({String? id, DateTime? time, String? status}) {
+    return ChatMessage(
+      type: type,
+      text: text,
+      isMine: isMine,
+      time: time ?? this.time,
+      signId: signId,
+      replyToText: replyToText,
+      callDurationSeconds: callDurationSeconds,
+      isVideoCall: isVideoCall,
+      transcriptLines: transcriptLines,
+      id: id ?? this.id,
+      clientId: clientId,
+      status: status ?? this.status,
+    );
+  }
+
   /// Returns the time as hh:mm, for example '09:05'.
   String clockTime() {
     return clockTimeOf(time);
@@ -83,6 +128,9 @@ class ChatMessage {
       'callDurationSeconds': callDurationSeconds,
       'isVideoCall': isVideoCall,
       'transcriptLines': transcriptLines,
+      'id': id,
+      'clientId': clientId,
+      'status': status,
     };
   }
 
@@ -99,6 +147,9 @@ class ChatMessage {
       callDurationSeconds: jsonInt(json, 'callDurationSeconds', 0),
       isVideoCall: jsonBool(json, 'isVideoCall', false),
       transcriptLines: jsonStringList(json, 'transcriptLines'),
+      id: jsonString(json, 'id', ''),
+      clientId: jsonString(json, 'clientId', ''),
+      status: jsonString(json, 'status', messageStatusSent),
     );
   }
 }

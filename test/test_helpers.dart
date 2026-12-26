@@ -15,6 +15,8 @@ import 'package:final_project/data/phrase_store.dart';
 import 'package:final_project/data/profile_store.dart';
 import 'package:final_project/data/progress_store.dart';
 import 'package:final_project/data/storage_service.dart';
+import 'package:final_project/models/chat_message.dart';
+import 'package:final_project/models/contact.dart';
 import 'package:final_project/theme/app_theme.dart';
 
 /// Gives the test a tall window, so a long page is not cut off and taps
@@ -92,4 +94,74 @@ void clearAllStoresInMemory() {
 Future<void> restartAppStores() async {
   clearAllStoresInMemory();
   await loadAllStores();
+}
+
+/// Signs the app in as Aaiz and fills the chats with our storyboard, with
+/// no server: Sara, Ayesha, Hamza and Maryam, and Sara's two opening
+/// messages. For screen tests that only need something to show. Messages
+/// sent in such a test wait in the outbox, because nothing is connected;
+/// tests of the real server flow use signInToDemo() from server_harness.
+void seedDemoChats() {
+  AuthStore.instance.signIn(
+    userId: 'me',
+    email: 'aaiz@example.com',
+    name: 'Aaiz',
+    token: 'test-token',
+  );
+  ChatStore store = ChatStore.instance;
+  store.ownerUserId = 'me';
+  store.contacts
+    ..clear()
+    ..addAll(const [
+      Contact(
+        id: 'sara',
+        name: 'Sara',
+        email: 'sara@example.com',
+        hearingStatus: 'Hearing',
+        statusLine: 'Online',
+        isOnline: true,
+      ),
+      Contact(
+        id: 'ayesha',
+        name: 'Ayesha',
+        email: 'ayesha@example.com',
+        hearingStatus: 'Deaf',
+        statusLine: 'Last seen 10:20',
+      ),
+      Contact(
+        id: 'hamza',
+        name: 'Hamza',
+        email: 'hamza@example.com',
+        hearingStatus: 'Hard of hearing',
+        statusLine: 'Online',
+        isOnline: true,
+      ),
+      Contact(
+        id: 'maryam',
+        name: 'Maryam',
+        email: 'maryam@example.com',
+        hearingStatus: 'Deaf',
+        statusLine: 'Last seen 09:40',
+      ),
+    ]);
+  store.messagesByContactId
+    ..clear()
+    ..['sara'] = [
+      ChatMessage(
+        type: messageTypeText,
+        text: 'Shall we meet tomorrow?',
+        isMine: false,
+        time: DateTime(2026, 5, 4, 10, 15),
+        id: 'm1',
+        status: messageStatusReceived,
+      ),
+      ChatMessage(
+        type: messageTypeText,
+        text: 'Yes, at the library.',
+        isMine: true,
+        time: DateTime(2026, 5, 4, 10, 17),
+        id: 'm2',
+        status: messageStatusDelivered,
+      ),
+    ];
 }

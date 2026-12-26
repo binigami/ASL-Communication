@@ -12,8 +12,12 @@ const Map<String, List<String>> quickHelpTips = {
     'Tap the heart on a sign to keep it under Favorites.',
   ],
   'connect': [
-    'Sign in with any valid email. Real accounts come with Firebase.',
+    'Create an account or sign in. The laptop running the ASL Coms server '
+        'shows the Server address to type.',
+    'Tap + and type a friend\'s email to add them. They need an account too.',
     'Tap a contact to open the chat, or use the search box to find one.',
+    'One tick: the server has your message. Two ticks: it reached them. '
+        'A clock: it waits for the connection and sends by itself.',
     'Long-press a message to reply to it or copy it.',
     'Attach shares a sign card from the dictionary or a saved phrase.',
     'The call buttons in a chat open the call screen.',

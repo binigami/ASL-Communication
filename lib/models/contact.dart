@@ -1,7 +1,6 @@
-// The plain data class for one person in the Connect tab.
-// There is no server yet, so the four sample contacts and any contact the
-// user adds are kept in shared_preferences by ChatStore. The real list
-// arrives with the WebSocket server in a later phase.
+// The plain data class for one person in the Connect tab. The list comes
+// from the ASL Coms server; ChatStore keeps a copy in shared_preferences so
+// the chats can still be read without a connection.
 
 import 'package:final_project/data/json_read.dart';
 
@@ -13,6 +12,7 @@ class Contact {
     required this.email,
     required this.hearingStatus,
     required this.statusLine,
+    this.isOnline = false,
   });
 
   /// A short unique name, for example 'sara'.
@@ -30,6 +30,9 @@ class Contact {
   /// 'Online' or a line such as 'Last seen 10:20'.
   final String statusLine;
 
+  /// True while the contact has the app open, as the server last said.
+  final bool isOnline;
+
   /// Returns the one or two letters shown in the round avatar.
   String initials() {
     if (name.isEmpty) {
@@ -46,6 +49,7 @@ class Contact {
       'email': email,
       'hearingStatus': hearingStatus,
       'statusLine': statusLine,
+      'isOnline': isOnline,
     };
   }
 
@@ -57,6 +61,7 @@ class Contact {
       email: jsonString(json, 'email', ''),
       hearingStatus: jsonString(json, 'hearingStatus', 'Deaf'),
       statusLine: jsonString(json, 'statusLine', ''),
+      isOnline: jsonBool(json, 'isOnline', false),
     );
   }
 }

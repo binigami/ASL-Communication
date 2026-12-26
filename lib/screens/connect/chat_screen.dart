@@ -1,7 +1,8 @@
 // One chat with one contact: the messages, the long press actions, the
-// reply preview and the composer with its Attach sheet. Nothing is sent
-// over a network, so the messages are only kept on this phone and the page
-// says so with a Sample data tag.
+// reply preview and the composer with its Attach sheet. Messages go through
+// the ASL Coms server; each one of the user's shows a clock while it waits,
+// one tick once the server has it and two ticks once it reached the other
+// phone. New messages appear by themselves while the chat is open.
 
 // Clipboard comes from flutter/services.dart and copies a message.
 import 'package:flutter/services.dart';
@@ -17,11 +18,12 @@ import 'package:final_project/models/contact.dart';
 import 'package:final_project/models/sign.dart';
 import 'package:final_project/screens/connect/call_screen.dart';
 import 'package:final_project/screens/dictionary/sign_detail_screen.dart';
+import 'package:final_project/services/connect_service.dart';
 import 'package:final_project/services/text_to_speech_service.dart';
 import 'package:final_project/theme/app_colors.dart';
+import 'package:final_project/widgets/connection_banner.dart';
 import 'package:final_project/widgets/message_bubble.dart';
 import 'package:final_project/widgets/section_label.dart';
-import 'package:final_project/widgets/tag_pill.dart';
 
 /// The chat page of one contact.
 class ChatScreen extends StatefulWidget {
@@ -43,10 +45,30 @@ class _ChatScreenState extends State<ChatScreen> {
   String _replyToText = '';
 
   @override
+  void initState() {
+    super.initState();
+    // A message can arrive, or a tick turn into two, while the chat is
+    // open, so the page redraws whenever the chats change.
+    ChatStore.instance.changes.addListener(_onChatsChanged);
+  }
+
+  @override
   void dispose() {
+    ChatStore.instance.changes.removeListener(_onChatsChanged);
     _composerController.dispose();
     super.dispose();
   }
+
+  void _onChatsChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  /// The contact as the store knows them now, so the "Online" line under
+  /// the name follows presence changes.
+  Contact get _contact =>
+      ChatStore.instance.findContact(widget.contact.id) ?? widget.contact;
 
   /// Shows one short message at the bottom of the screen.
   void _showMessage(String message) {
@@ -61,7 +83,7 @@ class _ChatScreenState extends State<ChatScreen> {
       _showMessage('Write a message first');
       return;
     }
-    ChatStore.instance.addMessage(
+    ConnectService.instance.sendMessage(
       widget.contact.id,
       ChatMessage(
         type: messageTypeText,
@@ -214,7 +236,7 @@ class _ChatScreenState extends State<ChatScreen> {
   /// Closes the sheet and sends one sign as a card.
   void _sendSignCard(BuildContext sheetContext, Sign sign) {
     Navigator.pop(sheetContext);
-    ChatStore.instance.addMessage(
+    ConnectService.instance.sendMessage(
       widget.contact.id,
       ChatMessage(
         type: messageTypeAslCard,
@@ -276,7 +298,7 @@ class _ChatScreenState extends State<ChatScreen> {
   /// Closes the sheet and sends a saved phrase as a normal message.
   void _sendPhrase(BuildContext sheetContext, String phrase) {
     Navigator.pop(sheetContext);
-    ChatStore.instance.addMessage(
+    ConnectService.instance.sendMessage(
       widget.contact.id,
       ChatMessage(
         type: messageTypeText,
@@ -352,7 +374,7 @@ class _ChatScreenState extends State<ChatScreen> {
         CircleAvatar(
           backgroundColor: AppColors.primaryLight,
           child: Text(
-            widget.contact.initials(),
+            _contact.initials(),
             style: const TextStyle(
               color: AppColors.primaryDark,
               fontWeight: FontWeight.bold,
@@ -366,13 +388,13 @@ class _ChatScreenState extends State<ChatScreen> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Text(
-                widget.contact.name,
+                _contact.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 17, color: Colors.white),
               ),
               Text(
-                widget.contact.statusLine,
+                _contact.statusLine,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 12, color: Colors.white70),
@@ -381,29 +403,6 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
         ),
       ],
-    );
-  }
-
-  /// Builds the caption that says the messages are only sample data.
-  Widget _buildSampleDataBar() {
-    return Container(
-      width: double.infinity,
-      color: AppColors.surface,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Row(
-        children: [
-          const TagPill(text: 'Sample data'),
-          const SizedBox(width: 10),
-          const Expanded(
-            child: Text(
-              'Messages stay on this phone. No server yet.',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: AppColors.textMuted, fontSize: 12),
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -547,7 +546,7 @@ class _ChatScreenState extends State<ChatScreen> {
       ),
       body: Column(
         children: [
-          _buildSampleDataBar(),
+          const ConnectionBanner(),
           if (messages.isEmpty) Expanded(child: _buildEmptyState()),
           if (messages.isNotEmpty) Expanded(child: _buildMessageList(messages)),
           if (_replyToText.isNotEmpty) _buildReplyPreview(),

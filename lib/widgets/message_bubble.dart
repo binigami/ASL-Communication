@@ -171,6 +171,21 @@ class MessageBubble extends StatelessWidget {
     return _buildText();
   }
 
+  /// The clock, tick or double tick after the time of a sent message. Its
+  /// semantic label says it in words for screen readers.
+  Widget _buildStatusIcon() {
+    IconData icon = Icons.done;
+    String label = 'Sent';
+    if (message.status == messageStatusSending) {
+      icon = Icons.schedule;
+      label = 'Waiting to send';
+    } else if (message.status == messageStatusDelivered) {
+      icon = Icons.done_all;
+      label = 'Delivered';
+    }
+    return Icon(icon, size: 14, color: _timeColor(), semanticLabel: label);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Align(
@@ -192,9 +207,16 @@ class MessageBubble extends StatelessWidget {
               if (message.replyToText.isNotEmpty) _buildReplyQuote(),
               _buildContent(),
               const SizedBox(height: 4),
-              Text(
-                message.clockTime(),
-                style: TextStyle(color: _timeColor(), fontSize: 11),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    message.clockTime(),
+                    style: TextStyle(color: _timeColor(), fontSize: 11),
+                  ),
+                  if (message.isMine) const SizedBox(width: 4),
+                  if (message.isMine) _buildStatusIcon(),
+                ],
               ),
             ],
           ),

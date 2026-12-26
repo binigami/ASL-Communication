@@ -81,3 +81,16 @@ List<Map<String, dynamic>> jsonObjectList(List<dynamic> entries) {
   }
   return maps;
 }
+
+/// Reads a nested JSON object, or an empty map when the field is missing
+/// or is not an object.
+Map<String, dynamic> jsonObject(Map<String, dynamic> json, String key) {
+  Object? value = json[key];
+  if (value is Map<String, dynamic>) {
+    return value;
+  }
+  if (value is Map) {
+    return Map<String, dynamic>.from(value);
+  }
+  return {};
+}

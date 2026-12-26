@@ -1,22 +1,24 @@
 // The sign-in form of the Connect tab. It checks that the email looks like
-// an email and that the password is long enough, then signs the user in.
-// There is no server yet, so any valid email and password are accepted and
-// the page says so above the form.
+// an email and that the password is long enough, then asks the ASL Coms
+// server. The server address can be changed under the form, because the
+// server runs on a laptop whose address depends on the Wi-Fi.
 
 import 'package:flutter/material.dart';
 
 import 'package:final_project/data/auth_store.dart';
+import 'package:final_project/data/tap_feedback.dart';
 import 'package:final_project/screens/connect/register_screen.dart';
+import 'package:final_project/services/connect_service.dart';
 import 'package:final_project/theme/app_colors.dart';
 import 'package:final_project/widgets/app_card.dart';
 import 'package:final_project/widgets/outlined_action_button.dart';
 import 'package:final_project/widgets/primary_button.dart';
 import 'package:final_project/widgets/section_label.dart';
 
-/// The line that tells the user the sign-in is only a preview.
-const String signInPreviewNote =
-    'Preview: no real account yet. Any valid email and password works. '
-    'Real sign-in comes with Firebase.';
+/// The line above the form.
+const String signInNote =
+    'Sign in to chat and call other ASL Coms users. Your account lives on '
+    'the ASL Coms server.';
 
 /// The sign-in page shown when nobody is signed in.
 class LoginScreen extends StatefulWidget {
@@ -41,26 +43,64 @@ class _LoginScreenState extends State<LoginScreen> {
   /// Holds the password the user typed.
   final TextEditingController _passwordController = TextEditingController();
 
+  /// Holds the server address.
+  final TextEditingController _serverController = TextEditingController(
+    text: AuthStore.instance.serverUrl,
+  );
+
+  /// True while the server is being asked, so the button cannot be tapped
+  /// twice.
+  bool _isBusy = false;
+
+  /// What the server said when it refused, or ''.
+  String _problem = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _emailController.text = AuthStore.instance.email;
+    // A token the server refused at start-up is explained here.
+    _problem = ConnectService.instance.sessionProblem;
+  }
+
   @override
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
+    _serverController.dispose();
     super.dispose();
   }
 
-  /// Signs the user in when both fields are valid.
-  void _signIn() {
+  /// Signs the user in when both fields are valid and the server agrees.
+  Future<void> _signIn() async {
     FormState? form = _formKey.currentState;
-    if (form == null) {
+    if (form == null || _isBusy) {
       return;
     }
     // The form exists here, so its fields can be validated.
     if (!form.validate()) {
       return;
     }
-    String email = _emailController.text.trim();
-    AuthStore.instance.signIn(email, nameFromEmail(email));
-    widget.onSignedIn();
+    setState(() {
+      _isBusy = true;
+      _problem = '';
+    });
+    String? problem = await ConnectService.instance.signIn(
+      serverUrl: _serverController.text,
+      email: _emailController.text,
+      password: _passwordController.text,
+    );
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _isBusy = false;
+      _problem = problem ?? '';
+    });
+    if (problem == null) {
+      confirmFeedback();
+      widget.onSignedIn();
+    }
   }
 
   /// Opens the register page, and lets the Connect page know when the new
@@ -70,7 +110,7 @@ class _LoginScreenState extends State<LoginScreen> {
       context,
       MaterialPageRoute(
         builder: (BuildContext routeContext) {
-          return const RegisterScreen();
+          return RegisterScreen(serverUrl: _serverController.text);
         },
       ),
     );
@@ -82,8 +122,8 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  /// Builds the preview note above the form.
-  Widget _buildPreviewNote() {
+  /// Builds the note above the form.
+  Widget _buildNote() {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
@@ -92,9 +132,26 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
       padding: const EdgeInsets.all(12),
       child: const Text(
-        signInPreviewNote,
+        signInNote,
         style: TextStyle(color: AppColors.primaryDark, fontSize: 13),
       ),
+    );
+  }
+
+  /// Builds the line that says what went wrong.
+  Widget _buildProblem() {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Icon(Icons.error_outline, color: AppColors.danger, size: 20),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            _problem,
+            style: const TextStyle(color: AppColors.danger, fontSize: 13),
+          ),
+        ),
+      ],
     );
   }
 
@@ -124,10 +181,26 @@ class _LoginScreenState extends State<LoginScreen> {
               obscureText: true,
               decoration: const InputDecoration(labelText: 'Password'),
             ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _serverController,
+              validator: validateServerAddress,
+              keyboardType: TextInputType.url,
+              decoration: const InputDecoration(
+                labelText: 'Server address',
+                hintText: 'ws://192.168.1.20:8080/ws',
+                helperText: 'Shown when the server starts on the laptop',
+              ),
+            ),
+            if (_problem.isNotEmpty) const SizedBox(height: 12),
+            if (_problem.isNotEmpty) _buildProblem(),
             const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,
-              child: PrimaryButton(label: 'Sign in', onPressed: _signIn),
+              child: PrimaryButton(
+                label: _isBusy ? 'Signing in…' : 'Sign in',
+                onPressed: _isBusy ? null : _signIn,
+              ),
             ),
             const SizedBox(height: 12),
             SizedBox(
@@ -149,11 +222,7 @@ class _LoginScreenState extends State<LoginScreen> {
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _buildPreviewNote(),
-          const SizedBox(height: 12),
-          _buildFormCard(),
-        ],
+        children: [_buildNote(), const SizedBox(height: 12), _buildFormCard()],
       ),
     );
   }
@@ -184,6 +253,18 @@ String? validatePassword(String? value) {
   }
   if (password.length < 6) {
     return 'Use at least 6 characters';
+  }
+  return null;
+}
+
+/// Checks that a server address was typed.
+String? validateServerAddress(String? value) {
+  String address = (value ?? '').trim();
+  if (address.isEmpty) {
+    return 'Enter the server address';
+  }
+  if (address.contains(' ')) {
+    return 'A server address has no spaces';
   }
   return null;
 }

@@ -18,6 +18,7 @@ import 'package:final_project/screens/connect/call_cards.dart';
 import 'package:final_project/screens/connect/call_controls.dart';
 import 'package:final_project/screens/connect/call_video_area.dart';
 import 'package:final_project/theme/app_colors.dart';
+import 'package:final_project/services/connect_service.dart';
 
 /// The caption the other person "says" when the call starts. It is sample
 /// text, because speech to text is not in this version yet.
@@ -133,7 +134,7 @@ class _CallScreenState extends State<CallScreen> {
         time: endTime,
       ),
     );
-    ChatStore.instance.addMessage(
+    ConnectService.instance.sendMessage(
       widget.contact.id,
       ChatMessage(
         type: messageTypeCallSummary,
@@ -222,7 +223,7 @@ class _CallScreenState extends State<CallScreen> {
       _showMessage('Write a message first');
       return;
     }
-    ChatStore.instance.addMessage(
+    ConnectService.instance.sendMessage(
       widget.contact.id,
       ChatMessage(
         type: messageTypeText,

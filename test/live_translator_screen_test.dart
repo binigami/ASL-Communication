@@ -6,7 +6,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:final_project/data/auth_store.dart';
 import 'package:final_project/data/chat_store.dart';
 import 'package:final_project/data/phrase_store.dart';
 import 'package:final_project/screens/shared/fingerspell_screen.dart';
@@ -292,7 +291,7 @@ void main() {
   testWidgets('Share to chat sends the message to the chosen chat', (
     WidgetTester tester,
   ) async {
-    AuthStore.instance.signIn('aaiz@example.com', 'Aaiz');
+    seedDemoChats();
     await openStartedPage(tester);
 
     await spellWord(tester, 'HI');

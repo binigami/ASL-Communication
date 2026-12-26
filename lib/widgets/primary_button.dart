@@ -18,8 +18,9 @@ class PrimaryButton extends StatelessWidget {
   /// The text shown inside the button.
   final String label;
 
-  /// What happens when the button is tapped.
-  final VoidCallback onPressed;
+  /// What happens when the button is tapped, or null to grey it out (for
+  /// example while a request to the server is on its way).
+  final VoidCallback? onPressed;
 
   /// An optional icon shown before the text.
   final IconData? icon;
@@ -29,6 +30,8 @@ class PrimaryButton extends StatelessWidget {
     return ElevatedButton.styleFrom(
       backgroundColor: AppColors.primary,
       foregroundColor: Colors.white,
+      disabledBackgroundColor: AppColors.primary.withValues(alpha: 0.5),
+      disabledForegroundColor: Colors.white,
       elevation: 0,
       minimumSize: const Size(0, 48),
       padding: const EdgeInsets.symmetric(horizontal: 18),

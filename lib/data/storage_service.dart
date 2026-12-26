@@ -42,7 +42,7 @@ class StorageKeys {
   /// The recent sounds log.
   static const String soundLog = 'sound_log';
 
-  /// The contacts of the Connect tab, until the server owns them.
+  /// The phone's copy of the contacts the server sent.
   static const String contacts = 'contacts';
 
   /// The messages of every chat.
@@ -50,6 +50,10 @@ class StorageKeys {
 
   /// The finished calls.
   static const String callRecords = 'call_records';
+
+  /// Whose account the saved contacts, messages and calls belong to, so a
+  /// different account signing in on the same phone starts empty.
+  static const String chatOwner = 'chat_owner';
 }
 
 /// Reads and writes the saved values of the app.

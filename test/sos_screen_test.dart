@@ -264,12 +264,16 @@ void main() {
     expect(find.text('No emergency contact yet'), findsNothing);
 
     await tester.tap(find.text('Text Bilal (+923001234567)'));
-    await tester.pump();
-    expect(find.text('Texting is coming soon'), findsOneWidget);
-    await clearSnackBars(tester);
+    await tester.pumpAndSettle();
+    expect(find.text('Texting is coming soon'), findsNothing);
+    // The SMS app opens with the number and the message filled in.
+    Uri sms = PlatformFakes.openedLinks.single;
+    expect(sms.scheme, 'sms');
+    expect(sms.path, '+923001234567');
+    expect(sms.toString(), contains('body=I%20am%20deaf%20and%20need%20help.'));
   });
 
-  testWidgets('the call buttons say that calling is not ready', (
+  testWidgets('the call buttons open the dialler with the number', (
     WidgetTester tester,
   ) async {
     useTallTestScreen(tester);
@@ -279,8 +283,32 @@ void main() {
     await tester.tap(find.text('Emergency'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Call 1122 (Rescue)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Call 15 (Police)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Calling is coming soon'), findsNothing);
+    expect(PlatformFakes.openedLinks.map((Uri link) => link.toString()), [
+      'tel:1122',
+      'tel:15',
+    ]);
+  });
+
+  testWidgets('a device without a dialler says how to call instead', (
+    WidgetTester tester,
+  ) async {
+    useTallTestScreen(tester);
+    PlatformFakes.canOpenLinks = false;
+    await tester.pumpWidget(wrapPage(const SosScreen()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Emergency'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Call 1122 (Rescue)'));
     await tester.pump();
-    expect(find.text('Calling is coming soon'), findsOneWidget);
+    expect(
+      find.text('This device cannot make phone calls. Dial 1122'),
+      findsOneWidget,
+    );
     await clearSnackBars(tester);
   });
 

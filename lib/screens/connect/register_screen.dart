@@ -1,12 +1,13 @@
 // The create account form of the Connect tab. It asks for a name, an
-// email, the hearing status and a password twice. Nothing is sent anywhere
-// yet: a valid form signs the user in on this phone only.
+// email, the hearing status and a password twice, then creates the account
+// on the ASL Coms server, which also signs it in.
 
 import 'package:flutter/material.dart';
 
-import 'package:final_project/data/auth_store.dart';
+import 'package:final_project/data/tap_feedback.dart';
 import 'package:final_project/models/user_profile.dart';
 import 'package:final_project/screens/connect/login_screen.dart';
+import 'package:final_project/services/connect_service.dart';
 import 'package:final_project/theme/app_colors.dart';
 import 'package:final_project/widgets/app_card.dart';
 import 'package:final_project/widgets/asl_header.dart';
@@ -15,7 +16,10 @@ import 'package:final_project/widgets/section_label.dart';
 
 /// The create account page.
 class RegisterScreen extends StatefulWidget {
-  const RegisterScreen({super.key});
+  const RegisterScreen({super.key, required this.serverUrl});
+
+  /// The server address typed on the sign-in page.
+  final String serverUrl;
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -40,6 +44,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   /// The hearing status the user picked.
   String _hearingStatus = hearingStatusOptions[0];
+
+  /// True while the server is creating the account.
+  bool _isBusy = false;
+
+  /// What the server said when it refused, or ''.
+  String _problem = '';
 
   @override
   void dispose() {
@@ -84,20 +94,39 @@ class _RegisterScreenState extends State<RegisterScreen> {
     return null;
   }
 
-  /// Signs the new user in and goes back to the Connect page.
-  void _createAccount() {
+  /// Creates the account on the server, signs it in and goes back to the
+  /// Connect page.
+  Future<void> _createAccount() async {
     FormState? form = _formKey.currentState;
-    if (form == null) {
+    if (form == null || _isBusy) {
       return;
     }
     // The form exists here, so its fields can be validated.
     if (!form.validate()) {
       return;
     }
-    AuthStore.instance.signIn(
-      _emailController.text.trim(),
-      _nameController.text.trim(),
+    setState(() {
+      _isBusy = true;
+      _problem = '';
+    });
+    String? problem = await ConnectService.instance.register(
+      serverUrl: widget.serverUrl,
+      name: _nameController.text,
+      email: _emailController.text,
+      password: _passwordController.text,
+      hearingStatus: _hearingStatus,
     );
+    if (!mounted) {
+      return;
+    }
+    if (problem != null) {
+      setState(() {
+        _isBusy = false;
+        _problem = problem;
+      });
+      return;
+    }
+    confirmFeedback();
     Navigator.pop(context);
   }
 
@@ -190,12 +219,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
               obscureText: true,
               decoration: const InputDecoration(labelText: 'Confirm password'),
             ),
+            if (_problem.isNotEmpty) const SizedBox(height: 12),
+            if (_problem.isNotEmpty)
+              Text(
+                _problem,
+                style: const TextStyle(color: AppColors.danger, fontSize: 13),
+              ),
             const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,
               child: PrimaryButton(
-                label: 'Create account',
-                onPressed: _createAccount,
+                label: _isBusy ? 'Creating account…' : 'Create account',
+                onPressed: _isBusy ? null : _createAccount,
               ),
             ),
           ],

@@ -1,22 +1,21 @@
-// The Connect page of a signed-in user: the search box, the Chats and
-// Calls tabs and the button that adds a contact. The contacts and the
-// messages are sample data kept on this phone, which the page says in its
-// Sample data caption.
+// The Connect page of a signed-in user: the connection strip, the search
+// box, the Chats and Calls tabs and the button that adds a contact. The
+// contacts come from the ASL Coms server, and the page redraws by itself
+// when a message arrives or a contact comes online.
 
 import 'package:flutter/material.dart';
 
 import 'package:final_project/data/chat_store.dart';
+import 'package:final_project/data/tap_feedback.dart';
 import 'package:final_project/models/call_record.dart';
 import 'package:final_project/models/contact.dart';
 import 'package:final_project/screens/connect/chat_screen.dart';
 import 'package:final_project/screens/connect/login_screen.dart';
+import 'package:final_project/services/connect_service.dart';
 import 'package:final_project/theme/app_colors.dart';
 import 'package:final_project/widgets/asl_header.dart';
+import 'package:final_project/widgets/connection_banner.dart';
 import 'package:final_project/widgets/tag_pill.dart';
-
-/// The hearing status we give a contact the user adds by email, because
-/// there is no server that could tell us the real one.
-const String unknownHearingStatus = 'Unknown';
 
 /// The Communication Hub page.
 class ConnectHomeScreen extends StatefulWidget {
@@ -57,10 +56,12 @@ class _ConnectHomeScreenState extends State<ConnectHomeScreen>
     // late is used here, because the controller needs this state object.
     _tabController = TabController(length: 2, vsync: this);
     _tabController.addListener(_onTabChanged);
+    ChatStore.instance.changes.addListener(_onChatsChanged);
   }
 
   @override
   void dispose() {
+    ChatStore.instance.changes.removeListener(_onChatsChanged);
     _tabController.removeListener(_onTabChanged);
     _tabController.dispose();
     _searchController.dispose();
@@ -71,6 +72,13 @@ class _ConnectHomeScreenState extends State<ConnectHomeScreen>
   /// Rebuilds the page when the other tab opens, so it reads fresh data.
   void _onTabChanged() {
     setState(() {});
+  }
+
+  /// Rebuilds the page when the server sends something new.
+  void _onChatsChanged() {
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   /// Keeps the search text and filters the contact list.
@@ -153,8 +161,9 @@ class _ConnectHomeScreenState extends State<ConnectHomeScreen>
     );
   }
 
-  /// Adds the contact when the email is valid and new.
-  void _addContact(BuildContext dialogContext) {
+  /// Asks the server to add the contact when the email is valid. The
+  /// other person must already have an ASL Coms account.
+  Future<void> _addContact(BuildContext dialogContext) async {
     FormState? form = _addContactFormKey.currentState;
     if (form == null) {
       return;
@@ -164,24 +173,32 @@ class _ConnectHomeScreenState extends State<ConnectHomeScreen>
       return;
     }
     String email = _addEmailController.text.trim();
+    Navigator.pop(dialogContext);
     if (ChatStore.instance.hasContactWithEmail(email)) {
-      Navigator.pop(dialogContext);
       _showMessage('That contact is already in your list');
       return;
     }
-    String name = nameFromEmail(email);
-    ChatStore.instance.addContact(
-      Contact(
-        id: email.toLowerCase(),
-        name: name,
-        email: email,
-        hearingStatus: unknownHearingStatus,
-        statusLine: 'Added on this phone',
-      ),
-    );
-    Navigator.pop(dialogContext);
-    setState(() {});
-    _showMessage('$name added');
+    String? problem = await ConnectService.instance.addContact(email);
+    if (!mounted) {
+      return;
+    }
+    if (problem != null) {
+      _showMessage(problem);
+      return;
+    }
+    confirmFeedback();
+    _showMessage('${_nameOfEmail(email)} added');
+  }
+
+  /// Returns the name the server gave the contact with this email.
+  String _nameOfEmail(String email) {
+    String wanted = email.trim().toLowerCase();
+    for (Contact contact in ChatStore.instance.contacts) {
+      if (contact.email.toLowerCase() == wanted) {
+        return contact.name;
+      }
+    }
+    return nameFromEmail(email);
   }
 
   /// Builds the search box above the tabs.
@@ -195,27 +212,6 @@ class _ConnectHomeScreenState extends State<ConnectHomeScreen>
           hintText: 'Search a contact…',
           prefixIcon: Icon(Icons.search, color: AppColors.textMuted),
         ),
-      ),
-    );
-  }
-
-  /// Builds the caption that says the contacts are only sample data.
-  Widget _buildSampleDataBar() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-      child: Row(
-        children: [
-          const TagPill(text: 'Sample data'),
-          const SizedBox(width: 10),
-          const Expanded(
-            child: Text(
-              'These four contacts are examples for our demo.',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: AppColors.textMuted, fontSize: 12),
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -244,20 +240,47 @@ class _ConnectHomeScreenState extends State<ConnectHomeScreen>
       lastMessage = 'No messages yet';
     }
     return ListTile(
-      leading: CircleAvatar(
-        backgroundColor: AppColors.primaryLight,
-        child: Text(
-          contact.initials(),
-          style: const TextStyle(
-            color: AppColors.primaryDark,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ),
+      leading: _buildAvatar(contact),
       title: Text(contact.name),
       subtitle: Text(lastMessage, maxLines: 1, overflow: TextOverflow.ellipsis),
       trailing: _buildChatRowTrailing(contact),
       onTap: () => _openChat(contact),
+    );
+  }
+
+  /// Builds the round avatar with a green dot while the contact is online.
+  Widget _buildAvatar(Contact contact) {
+    return Semantics(
+      label: contact.isOnline ? '${contact.name}, online' : contact.name,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          CircleAvatar(
+            backgroundColor: AppColors.primaryLight,
+            child: Text(
+              contact.initials(),
+              style: const TextStyle(
+                color: AppColors.primaryDark,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+          if (contact.isOnline)
+            Positioned(
+              right: -1,
+              bottom: -1,
+              child: Container(
+                width: 12,
+                height: 12,
+                decoration: BoxDecoration(
+                  color: AppColors.success,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: AppColors.surface, width: 2),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -285,6 +308,12 @@ class _ConnectHomeScreenState extends State<ConnectHomeScreen>
 
   /// Builds the Chats tab.
   Widget _buildChatsTab() {
+    if (ChatStore.instance.contacts.isEmpty) {
+      return _buildEmptyState(
+        'No contacts yet. Tap + and type the email of a friend who has an '
+        'ASL Coms account.',
+      );
+    }
     List<Contact> contacts = _filteredContacts();
     if (contacts.isEmpty) {
       return _buildEmptyState('No contact matches your search.');
@@ -368,8 +397,9 @@ class _ConnectHomeScreenState extends State<ConnectHomeScreen>
             pageKey: 'connect',
             onProfileClosed: widget.onProfileClosed,
           ),
+          const ConnectionBanner(),
           _buildSearchBox(),
-          _buildSampleDataBar(),
+          const SizedBox(height: 10),
           _buildTabBar(),
           Expanded(
             child: TabBarView(

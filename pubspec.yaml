@@ -36,10 +36,22 @@ dependencies:
   # Blinks the torch with the flashing alert screen.
   torch_light: ^2.0.0
 
+  # Phase 4: the real-time backend and the SOS actions.
+  # One WebSocket to the ASL Coms server for accounts, contacts and chat.
+  web_socket_channel: ^3.0.3
+  # Hands 1122 / 15 to the dialler and the emergency text to the SMS app.
+  url_launcher: ^6.3.3
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
+  # Lets a unit test fast-forward time, to check the reconnect waits.
+  fake_async: ^1.3.3
+  # The ASL Coms server in server/. The tests run its real hub in memory,
+  # so they check the app against the true protocol. Not part of the app.
+  asl_coms_server:
+    path: server
 
 flutter:
   uses-material-design: true
