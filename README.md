@@ -226,6 +226,8 @@ and Flutter's own `ValueNotifier`. No state-management package is used.
 * [`context.md`](context.md): the full architecture and design rules.
 * [`progress.md`](progress.md): what was built in each phase, and how it was checked.
 * [`LECTURE_MAP.md`](LECTURE_MAP.md): where each course topic appears in the code.
+* [`docs/Group18_ASM1.pdf`](docs/Group18_ASM1.pdf): assignment 01, the original
+  wireframes and storyboards the app was built from.
 
 ---
 

@@ -180,7 +180,7 @@ ASL-Communication/
 ├── pubspec.yaml
 ├── analysis_options.yaml
 ├── docs/
-│   └── Group18_ASM1.pdf        ← untracked on purpose (assignment brief)
+│   └── Group18_ASM1.pdf        ← ASM 01: wireframes and storyboards
 ├── server/                     ← Phase 4: the ASL Coms WebSocket server (Dart)
 │   ├── bin/server.dart         (49)   entry point; prints the address for the app
 │   ├── lib/src/hub.dart        (456)  protocol: accounts, contacts, chat, presence, signal
