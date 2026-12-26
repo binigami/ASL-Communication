@@ -1,21 +1,22 @@
 # ASL Coms — Development Progress Tracker
 
-**Current state:** Phases 0–4 done. Live camera sign recognition, text to speech, speech
-to text, real sound alerts, real accounts, contacts and chat on the ASL Coms server, and
-real SOS call/text actions all work. Only the calls themselves (Phase 5) are still mocked.
-**Last updated:** Phase 4 complete, 2026-12-26
+**Current state:** Phases 0–5 done. Every feature is real: sign recognition, speech,
+sound alerts, accounts and chat on the ASL Coms server, SOS actions, and WebRTC voice and
+video calls with live captions both ways. Phase 6 (real-device testing, cleanup and docs)
+is all that is left.
+**Last updated:** Phase 5 complete, 2026-12-26
 **Toolchain:** Flutter 3.47.5 stable · Dart 3.13.4
 
 | Gate | Result |
 | --- | --- |
 | `flutter analyze` | **No issues found!** — exit 0 |
-| `flutter test` | **All tests passed!** — 256 tests — exit 0 |
+| `flutter test` | **All tests passed!** — 273 tests — exit 0 |
 | `cd server && dart test` | **All tests passed!** — 17 tests — exit 0 |
 | `flutter build apk --debug` | **✓ Built app-debug.apk** (both models + LiteRT native libs inside) |
-| `lib/` | 94 Dart files · 17,317 lines |
-| `test/` | 20 test files + 4 helpers · 6,357 lines |
+| `lib/` | 99 Dart files · 18,960 lines |
+| `test/` | 21 test files + 5 helpers · 6,964 lines |
 | `server/` | 7 Dart files · 1,223 lines (its own package) |
-| Third-party packages (app) | **11** — `shared_preferences`, `camera`, `flutter_litert`, `flutter_tts`, `speech_to_text`, `permission_handler`, `record`, `vibration`, `torch_light`, `web_socket_channel`, `url_launcher` |
+| Third-party packages (app) | **12** — `shared_preferences`, `camera`, `flutter_litert`, `flutter_tts`, `speech_to_text`, `permission_handler`, `record`, `vibration`, `torch_light`, `web_socket_channel`, `url_launcher`, `flutter_webrtc` |
 | Real-device run | **Not yet** — no phone or emulator was connected; see the Phase 2 and 3 notes |
 
 ---
@@ -28,7 +29,7 @@ real SOS call/text actions all work. Only the calls themselves (Phase 5) are sti
 - [x] **Phase 2** — Live Camera + ASL TFLite (`flutter_litert`) + TTS/STT on Translate, Camera Practice, Find by Camera
 - [x] **Phase 3** — Real environmental sound alerts (YAMNet `.tflite` + mic stream + vibration + torch + overlay)
 - [x] **Phase 4** — Real-time backend (WebSockets for auth/contacts/chat + SOS `tel:`/`sms:` actions)
-- [ ] **Phase 5** — Real WebRTC voice & video calls with live sign-to-text subtitles and speech-to-text captions
+- [x] **Phase 5** — Real WebRTC voice & video calls with live sign-to-text subtitles and speech-to-text captions
 - [ ] **Phase 6** — Final cleanup, real-device testing, `README.md`, `LECTURE_MAP.md`
 
 ---
@@ -490,25 +491,109 @@ cancellation) · `sign_filter_test` · `word_suggester_test` · `test_helpers`.
 
 ---
 
+## ✅ DONE — Phase 5: WebRTC Calls with Live Captions Both Ways
+
+### 5a. How a call works
+
+```
+caller ── offer ──► server relay ──► callee rings (any tab)  → Accept
+       ◄─────────────────────────── answer
+       ◄── ICE candidates both ways (queued until the offer/answer is applied) ──►
+       ◄══════════ audio + video, peer to peer (WebRTC, STUN; TURN optional) ══════════►
+       ◄── caption lines both ways: speech (live, grows in place) and signs (confirmed) ──►
+hangup / decline / busy / 30 s no answer / connection failed → ended (reason shown)
+```
+
+- [x] `services/call_media.dart` — `CallMedia` interface + `WebRtcCallMedia`
+      (`flutter_webrtc` 1.8.0):
+  - `getUserMedia` with echo cancellation and noise suppression.
+  - A peer connection with Google STUN, plus TURN from `--dart-define=ASL_TURN_URL/USER/PASS`.
+  - Renderers for both pictures, mute and camera on/off (`track.enabled`),
+    `Helper.switchCamera`, and the loudspeaker for video calls.
+  - `captureFrame()` takes a still picture from the local camera track.
+  - Only a *failed* connection ends a call. "Disconnected" is ignored because WebRTC
+    usually recovers from it.
+- [x] `services/call_service.dart` — one call at a time:
+  - Phases idle → calling / ringing → connecting → connected → ended, each with a plain
+    reason ("Sara declined the call", "Sara is in another call", "No answer", "Sara is
+    offline", "You are offline…", "The connection was lost", "Missed call from Sara").
+  - **Busy reply** to a second caller.
+  - **Early ICE candidates are queued.**
+  - Seconds are counted while connected.
+  - **The sound alerts lend it the microphone** (`suspend` / `resume`, now
+    reference-counted so a call plus live captions can both hold it).
+  - Every call saves a `CallRecord`. **Only the caller posts the transcript summary**,
+    so the chat doesn't get it twice.
+- [x] **Signs → captions** (`services/call_sign_reader.dart`): while the call camera is
+      open, the camera plugin can't open it too. So about 3 times a second a picture
+      is taken from the call's own video track and decoded with `dart:ui`
+      (`instantiateImageCodec` → RGBA, already upright). It then goes through the
+      Phase 2 model and smoother (3 frames). The committed letters, space and delete
+      edit the **draft**, and **Confirm & Share** sends it, so a misread letter can be
+      fixed first. In a voice call the camera opens only to read signs and is never sent.
+      **Checked on 112 real dataset photos through this exact path: 106 correct.**
+- [x] **Voice → captions** (`services/call_voice_captioner.dart`): speech to text runs on
+      the *speaker's* phone, sends each sentence as it grows (same id, `final: false`)
+      and once more when it is complete, then restarts after Android's pause cut-off.
+      The other phone updates the line in place.
+- [x] Screens:
+  - **Call screen**: real status and timer, real video (remote big, self preview), and
+    Mic / Video / **Flip** really work (no more "Camera is coming soon").
+  - **My signs** card shows the "Seeing K" live letter.
+  - **Live captions** card shows both people's lines, newest large, as a screen-reader
+    live region, with a **Caption my voice** switch.
+  - The in-call chat goes into the transcript.
+  - The screen closes 2 s after a call ends, and the back button hangs up.
+  - Hearing users start with voice captions on and signs off; deaf users the other
+    way round.
+  - **Incoming call screen** opens over any tab from HomeShell: a pulsing ring and a
+    buzz every second at the Alerts vibration strength (a deaf user can't hear a ring
+    tone), with Accept / Decline. It closes by itself if the caller gives up.
+- [x] Removed: `sampleCaption = 'Hi Alex, how are you?'`, "Simulated connection", the
+      video placeholders, the "Demo" and "Sample caption" tags.
+- [x] Android: `MODIFY_AUDIO_SETTINGS` and `ACCESS_NETWORK_STATE` are declared.
+      `flutter_webrtc`'s `audioswitch` adds `BLUETOOTH` (maxSdk 30, granted at install)
+      for headset audio. The debug APK includes `libjingle_peerconnection_so.so`.
+
+### 5b. Tests — 273 app tests (+17)
+
+- [x] `test/call_fakes.dart` — `FakeCallMedia` connects once an offer and an answer have
+      been exchanged, finds one ICE candidate, and records mute, camera and flip.
+- [x] `call_screen_test` (20 tests): Sara's phone is a `RawClient` on the real in-memory
+      hub, sending real signals. It covers:
+  - a video call ringing, connecting, counting, ending, and its record and summary
+  - a voice call, decline, busy, the 30 s no-answer, an offline contact, a refused
+    microphone, a lost connection, and Sara hanging up
+  - ICE relayed both ways
+  - Sara's speech caption growing in place
+  - a confirmed sign draft reaching Sara and the transcript
+  - voice captions without speech to text
+  - every button, and the in-call chat
+  - **being called on any tab**: Accept (with an ICE candidate that arrived before
+    the answer), Decline, the caller giving up (missed call), and a second caller
+    hearing busy
+  - the sound alerts pausing for the call and coming back after it
+- [x] `call_pipeline_test` (5 tests): RGBA frames, decoding a real PNG upright, the sign
+      reader running **the real model** on decoded pictures, skipping empty captures,
+      and the voice captioner's fallback.
+
+### 5c. Still to check on real phones (no device was available)
+
+- [ ] A real two-phone call on the same Wi-Fi, then across networks (mobile data on
+      one phone). If it never connects across networks, the network needs a TURN relay
+      (`--dart-define=ASL_TURN_URL=…`).
+- [ ] **Speech to text during a call.** Android may give the microphone to WebRTC *or* to
+      the speech recogniser, not both. If captions stay empty on a phone, that phone
+      can't do both at once, and typing in the chat is the fallback. Test on the phones
+      you'll demo with.
+- [ ] Sign reading speed: `captureFrame` writes a JPEG to disk, so check that 3 pictures
+      a second keep up on a mid-range phone, and lengthen `interval` if needed.
+- [ ] Calls only ring while the callee has the app open (no push notifications or
+      background service).
+
+---
+
 ## ⏳ REMAINING PHASES
-
-### Phase 5 — Real WebRTC Voice & Video Calls with Live Subtitles
-
-- [ ] Add `flutter_webrtc` (this is what forced `minSdk 24`, already pinned), and add
-      `MODIFY_AUDIO_SETTINGS` + `ACCESS_NETWORK_STATE` to the manifest.
-- [ ] Build `CallService`: peer connection, local/remote media streams, and
-      offer/answer/ICE signalling over the Phase 4 socket.
-- [ ] Replace the mocked video area with real local and remote renderers; make mute,
-      camera-off and flip-camera real (removing `'Camera is coming soon'`).
-- [ ] **Bidirectional live subtitles — the headline feature:**
-  - [ ] hearing peer's audio → `speech_to_text` → captions the deaf user reads;
-  - [ ] deaf user's signing → the Phase 2 MobileNetV2 pipeline → subtitles the hearing
-        peer reads.
-  - [ ] Both tracks run simultaneously into the existing `_captionLines`.
-- [ ] Delete the hard-coded `sampleCaption = 'Hi Alex, how are you?'`.
-- [ ] Save real `CallRecord`s and post the `messageTypeCallSummary` transcript into the
-      chat thread — both already exist in the models.
-- [ ] Test a real two-device call on the same network, then across networks.
 
 ### Phase 6 — Final Cleanup, Real-Device Testing & Documentation
 
@@ -572,14 +657,21 @@ cancellation) · `sign_filter_test` · `word_suggester_test` · `test_helpers`.
   reconnect, live chat with ticks, honest connection strip, sample data removed; SOS
   opens the dialler and the SMS app. `flutter test` 256/256, `dart test` 17/17, analyzer
   clean, debug APK builds with no new permissions. Not yet run on real devices.
+- **Phase 5 (2026-12-26)** — `flutter_webrtc` calls through `CallMedia` / `CallService`
+  (offer/answer/ICE over the Phase 4 relay, busy, decline, no answer, queued ICE,
+  reference-counted microphone sharing), an incoming-call screen over any tab, live
+  captions both ways (speech to text on the speaker's phone; signs read from the call
+  camera through the Phase 2 model, 106/112 on real photos), real mute, camera and flip,
+  and the transcript in the chat. `flutter test` 273/273, `dart test` 17/17, analyzer
+  clean, debug APK builds. Not yet tested on two real phones.
 
 ---
 
 ## Notes for the next phase
 
-- **Phase 5 signalling is already in place**: `ConnectService.sendSignal(contactId,
-  data)` relays any JSON to an online contact, and `ConnectService.signalListeners`
-  receives it. WebRTC offers, answers and ICE candidates go through that.
+- For the Phase 6 real-device pass, run the server on a laptop, install the debug APK on
+  two phones on the same Wi-Fi, sign up on both and add each other. Then work through
+  the "Still to check" lists of Phases 2–5, in order.
 - Run the server before testing the Connect tab on a phone: `cd server && dart run
   bin/server.dart`, then type the printed address on the sign-in page (or build with
   `--dart-define=ASL_SERVER=ws://<ip>:8080/ws`).

@@ -18,9 +18,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:final_project/services/alert_feedback_service.dart';
+import 'package:final_project/services/call_service.dart';
 import 'package:final_project/services/connect_service.dart';
 import 'package:final_project/services/phone_actions.dart';
 import 'package:final_project/services/socket_service.dart';
+
+import 'call_fakes.dart';
+
 import 'package:final_project/services/sound_detection_service.dart';
 
 /// The numbers permission_handler uses for a permission's status.
@@ -144,6 +148,9 @@ void installPlatformFakes() {
   };
   SocketService.instance.forgetForTests();
   ConnectService.instance.forgetForTests();
+  CallService.instance.forgetForTests();
+  CallService.instance.mediaFactory = FakeCallMedia.new;
+  lastFakeMedia = null;
   // No real network in tests: a test that needs the server installs one.
   SocketService.instance.transportFactory = (Uri uri) async {
     throw StateError('No test server installed');

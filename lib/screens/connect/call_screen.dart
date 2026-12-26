@@ -1,222 +1,351 @@
-// The call screen. The connection itself is simulated, which the status
-// line says, because real calls need WebRTC and a server. Everything the
-// user can do here is real: the call timer runs, the draft is shared into
-// the captions, the in-call chat writes into the same chat thread, and
-// ending the call leaves a call record and a transcript behind.
+// The call screen. CallService runs the call itself (WebRTC audio and
+// video, set up through the ASL Coms server); this page shows it and holds
+// the two caption features that make a deaf-hearing call work:
+//
+//  * My signs: the call camera reads the user's fingerspelling into the
+//    draft (CallSignReader). "Confirm & Share" sends it to the other phone
+//    as a caption, so a misread letter can be fixed first.
+//  * Caption my voice: speech to text turns what the user says into live
+//    captions on the other phone (CallVoiceCaptioner).
+//
+// The other person's captions appear in the caption card as they arrive.
+// When the call ends, CallService saves the call record and the caller's
+// phone posts the transcript into the chat.
 
-// Timer comes from dart:async and counts the seconds of the call.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 
 import 'package:final_project/data/chat_store.dart';
+import 'package:final_project/data/profile_store.dart';
+import 'package:final_project/data/tap_feedback.dart';
 import 'package:final_project/data/time_format.dart';
-import 'package:final_project/models/call_record.dart';
 import 'package:final_project/models/chat_message.dart';
 import 'package:final_project/models/contact.dart';
 import 'package:final_project/screens/connect/call_cards.dart';
 import 'package:final_project/screens/connect/call_controls.dart';
 import 'package:final_project/screens/connect/call_video_area.dart';
-import 'package:final_project/theme/app_colors.dart';
+import 'package:final_project/services/call_service.dart';
+import 'package:final_project/services/call_sign_reader.dart';
+import 'package:final_project/services/call_voice_captioner.dart';
 import 'package:final_project/services/connect_service.dart';
+import 'package:final_project/services/prediction_smoother.dart';
+import 'package:final_project/theme/app_colors.dart';
 
-/// The caption the other person "says" when the call starts. It is sample
-/// text, because speech to text is not in this version yet.
-const String sampleCaption = 'Hi Alex, how are you?';
+/// How long the screen stays after the call ended, so the user can read why.
+const Duration callEndedPause = Duration(seconds: 2);
 
 /// The call page of one contact.
 class CallScreen extends StatefulWidget {
-  const CallScreen({super.key, required this.contact, required this.isVideo});
+  const CallScreen({
+    super.key,
+    required this.contact,
+    required this.isVideo,
+    this.isAnswering = false,
+  });
 
-  /// The person being called.
+  /// The person on the other side.
   final Contact contact;
 
   /// True for a video call, false for a voice call.
   final bool isVideo;
 
+  /// True when the user just accepted an incoming call; false when the
+  /// user is calling.
+  final bool isAnswering;
+
   @override
   State<CallScreen> createState() => _CallScreenState();
 }
 
-/// Holds everything that changes during a call: the timer, the switches, the draft, the captions and the transcript.
 class _CallScreenState extends State<CallScreen> {
-  /// Holds the draft the signs will fill in later.
   final TextEditingController _draftController = TextEditingController();
-
-  /// Holds what the user types in the in-call chat.
   final TextEditingController _chatController = TextEditingController();
 
-  /// The timer that counts one second of the call at a time.
-  Timer? _callTimer;
+  /// Redraws the timer once a second while connected.
+  Timer? _clockTimer;
 
-  /// How long the call has been running, in seconds.
-  int _seconds = 0;
+  /// Closes the page a moment after the call ended.
+  Timer? _closeTimer;
 
-  /// True while the microphone is on.
   bool _isMicrophoneOn = true;
-
-  /// True while the camera is on.
   bool _isCameraOn = true;
-
-  /// True while the sign recognition card is shown.
-  bool _areSignsOn = true;
-
-  /// True while the caption card is shown.
+  late bool _areSignsOn;
   bool _areCaptionsOn = true;
+  late bool _isVoiceCaptionWanted;
 
-  /// What the recognition card says about the draft.
-  String _recognitionStatus = 'Recognizing…';
+  /// The letter the call camera sees right now, or ''.
+  String _liveLetter = '';
 
-  /// The captions and shared signs, newest last.
-  final List<String> _captionLines = [];
+  /// The line of the recognition card, for example 'Draft ready'.
+  String _recognitionStatus = 'Waiting for the call to connect';
 
-  /// The same lines with the time in front, saved when the call ends.
-  final List<String> _transcriptLines = [];
-
-  /// True once the call has been written into the chat and the history,
-  /// so it can never be saved twice.
-  bool _isCallSaved = false;
+  CallSignReader? _signReader;
+  CallVoiceCaptioner? _voiceCaptioner;
 
   @override
   void initState() {
     super.initState();
-    _captionLines.add('${widget.contact.name} (speech): $sampleCaption');
-    _transcriptLines.add(
-      '00:00 ${widget.contact.name} (speech): $sampleCaption',
-    );
-    _startCallTimer();
+    // A hearing user mostly speaks and a deaf user mostly signs, so each
+    // starts with the feature they need; both can switch either one.
+    bool isHearing =
+        ProfileStore.instance.currentProfile.hearingStatus == 'Hearing';
+    _areSignsOn = !isHearing;
+    _isVoiceCaptionWanted = isHearing;
+
+    CallService service = CallService.instance;
+    service.phase.addListener(_onPhaseChanged);
+    service.captions.addListener(_onCaptionsChanged);
+    service.mediaChanges.addListener(_onCaptionsChanged);
+    ChatStore.instance.changes.addListener(_onCaptionsChanged);
+    _clockTimer = Timer.periodic(const Duration(seconds: 1), (Timer timer) {
+      if (CallService.instance.phase.value == CallPhase.connected) {
+        setState(() {});
+      }
+    });
+    // The call starts after the first frame: starting it changes the call
+    // phase, and this page must already be on screen to hear that.
+    WidgetsBinding.instance.addPostFrameCallback((Duration _) {
+      if (!mounted) {
+        return;
+      }
+      if (widget.isAnswering) {
+        service.acceptIncoming();
+      } else {
+        service.startCall(widget.contact, isVideo: widget.isVideo);
+      }
+    });
   }
 
   @override
   void dispose() {
-    _stopCallTimer();
-    // End call already saves the call. This second call catches the user
-    // leaving with the back button of the phone instead, and the flag
-    // inside makes sure the call is only saved once.
-    _saveFinishedCall();
+    CallService service = CallService.instance;
+    service.phase.removeListener(_onPhaseChanged);
+    service.captions.removeListener(_onCaptionsChanged);
+    service.mediaChanges.removeListener(_onCaptionsChanged);
+    ChatStore.instance.changes.removeListener(_onCaptionsChanged);
+    _clockTimer?.cancel();
+    _closeTimer?.cancel();
+    _stopSignReader();
+    _voiceCaptioner?.stop();
+    // Leaving with the phone's back button still ends the call.
+    if (service.isBusy) {
+      service.hangUp();
+    }
     _draftController.dispose();
     _chatController.dispose();
     super.dispose();
   }
 
-  /// Stops the call timer if it is still running.
-  void _stopCallTimer() {
-    if (_callTimer != null) {
-      // The timer exists here, so it is safe to use it.
-      _callTimer!.cancel();
-      _callTimer = null;
+  void _onCaptionsChanged() {
+    if (mounted) {
+      setState(() {});
     }
   }
 
-  /// Counts the seconds of the call.
-  void _startCallTimer() {
-    _callTimer = Timer.periodic(const Duration(seconds: 1), (Timer timer) {
-      setState(() {
-        _seconds = _seconds + 1;
-      });
-    });
-  }
-
-  /// Writes the call into the call history and leaves a summary with the
-  /// transcript in the chat. It does nothing the second time it is called.
-  void _saveFinishedCall() {
-    if (_isCallSaved) {
+  void _onPhaseChanged() {
+    if (!mounted) {
       return;
     }
-    _isCallSaved = true;
-    DateTime endTime = DateTime.now();
-    ChatStore.instance.addCallRecord(
-      CallRecord(
-        contactId: widget.contact.id,
-        isVideo: widget.isVideo,
-        isOutgoing: true,
-        durationSeconds: _seconds,
-        time: endTime,
-      ),
-    );
-    ConnectService.instance.sendMessage(
-      widget.contact.id,
-      ChatMessage(
-        type: messageTypeCallSummary,
-        text: 'Call with ${widget.contact.name}',
-        isMine: true,
-        time: endTime,
-        isVideoCall: widget.isVideo,
-        callDurationSeconds: _seconds,
-        transcriptLines: _transcriptLines,
-      ),
-    );
+    CallPhase phase = CallService.instance.phase.value;
+    if (phase == CallPhase.connected) {
+      confirmFeedback();
+      _recognitionStatus = 'Sign inside your camera picture';
+    }
+    if (phase == CallPhase.ended) {
+      _stopSignReader();
+      _voiceCaptioner?.stop();
+      _closeTimer ??= Timer(callEndedPause, _closePage);
+    }
+    _syncFeatures();
+    setState(() {});
   }
 
-  /// Shows one short message at the bottom of the screen.
+  void _closePage() {
+    if (mounted && Navigator.of(context).canPop()) {
+      Navigator.of(context).pop();
+    }
+  }
+
+  // ----- Signs and voice captions ------------------------------------------
+
+  /// Starts or stops the sign reader and the voice captioner to match the
+  /// switches and the call state.
+  void _syncFeatures() {
+    bool isConnected = CallService.instance.phase.value == CallPhase.connected;
+    bool hasCamera = CallService.instance.media?.hasCamera ?? false;
+    if (isConnected && _areSignsOn && _isCameraOn && hasCamera) {
+      _startSignReader();
+    } else {
+      _stopSignReader();
+    }
+    bool wantsVoice = isConnected && _isVoiceCaptionWanted && _isMicrophoneOn;
+    if (wantsVoice && !(_voiceCaptioner?.isOn ?? false)) {
+      _startVoiceCaptions();
+    } else if (!wantsVoice && (_voiceCaptioner?.isOn ?? false)) {
+      _voiceCaptioner?.stop();
+    }
+  }
+
+  void _startSignReader() {
+    if (_signReader?.isRunning ?? false) {
+      return;
+    }
+    _signReader = CallSignReader(
+      capture: () async => CallService.instance.media?.captureLocalFrame(),
+      onPrediction: _onSignPrediction,
+      onCommitted: _onSignCommitted,
+    )..start();
+  }
+
+  void _stopSignReader() {
+    _signReader?.stop();
+    _signReader = null;
+    _liveLetter = '';
+  }
+
+  void _onSignPrediction(SignPrediction prediction) {
+    String letter = prediction.isLetter && prediction.confidence >= 0.85
+        ? prediction.label
+        : '';
+    if (letter != _liveLetter && mounted) {
+      setState(() {
+        _liveLetter = letter;
+      });
+    }
+  }
+
+  void _onSignCommitted(String label) {
+    String draft = _draftController.text;
+    if (label == spaceLabel) {
+      draft = '$draft ';
+    } else if (label == deleteLabel) {
+      if (draft.isNotEmpty) {
+        draft = draft.substring(0, draft.length - 1);
+      }
+    } else {
+      draft = '$draft$label';
+    }
+    tapFeedback();
+    _draftController.text = draft;
+    _onDraftChanged(draft);
+  }
+
+  Future<void> _startVoiceCaptions() async {
+    CallVoiceCaptioner captioner = CallVoiceCaptioner(
+      onCaption: (String id, String text, bool isFinal) {
+        CallService.instance.sendCaption(
+          text,
+          source: captionFromSpeech,
+          id: id,
+          isFinal: isFinal,
+        );
+      },
+      onStopped: _onVoiceCaptionsUnavailable,
+    );
+    _voiceCaptioner = captioner;
+    bool isListening = await captioner.start();
+    if (!isListening) {
+      _onVoiceCaptionsUnavailable();
+    }
+  }
+
+  void _onVoiceCaptionsUnavailable() {
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _isVoiceCaptionWanted = false;
+    });
+    _showMessage('Speech to text is not available on this phone');
+  }
+
+  // ----- Buttons -----------------------------------------------------------
+
   void _showMessage(String message) {
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
-  /// Switches the microphone.
   void _toggleMicrophone() {
     setState(() {
       _isMicrophoneOn = !_isMicrophoneOn;
     });
+    CallService.instance.media?.setMicrophoneOn(_isMicrophoneOn);
+    _syncFeatures();
   }
 
-  /// Switches the camera.
   void _toggleCamera() {
     setState(() {
       _isCameraOn = !_isCameraOn;
     });
+    CallService.instance.media?.setCameraOn(_isCameraOn);
+    _syncFeatures();
   }
 
-  /// Switches the sign recognition card.
+  Future<void> _flipCamera() async {
+    tapFeedback();
+    try {
+      await CallService.instance.media?.switchCamera();
+    } catch (error) {
+      if (mounted) {
+        _showMessage('This phone has only one camera');
+      }
+    }
+  }
+
   void _toggleSigns() {
     setState(() {
       _areSignsOn = !_areSignsOn;
     });
+    _syncFeatures();
   }
 
-  /// Switches the caption card.
   void _toggleCaptions() {
     setState(() {
       _areCaptionsOn = !_areCaptionsOn;
     });
   }
 
-  /// Saves the call and closes the call screen. Saving happens before the
-  /// pop, so the chat underneath already has the summary when it redraws.
-  void _endCall() {
-    _stopCallTimer();
-    _saveFinishedCall();
-    Navigator.pop(context);
+  void _onVoiceCaptionSwitched(bool isOn) {
+    setState(() {
+      _isVoiceCaptionWanted = isOn;
+    });
+    _syncFeatures();
   }
 
-  /// Keeps the draft status in step with what the user typed.
+  Future<void> _endCall() async {
+    await CallService.instance.hangUp();
+    _closeTimer?.cancel();
+    _closePage();
+  }
+
   void _onDraftChanged(String text) {
     setState(() {
-      if (text.trim().isEmpty) {
-        _recognitionStatus = 'Recognizing…';
-        return;
-      }
-      _recognitionStatus = 'Draft ready';
+      _recognitionStatus = text.trim().isEmpty
+          ? 'Sign inside your camera picture'
+          : 'Draft ready';
     });
   }
 
-  /// Sends the draft to the other person as a caption line.
   void _confirmAndShare() {
     String draft = _draftController.text.trim();
     if (draft.isEmpty) {
       _showMessage('The draft is empty');
       return;
     }
+    if (!CallService.instance.isBusy) {
+      _showMessage('The call has ended');
+      return;
+    }
+    CallService.instance.sendCaption(draft, source: captionFromSigns);
+    confirmFeedback();
     _draftController.clear();
     setState(() {
-      _captionLines.add('You (signs): $draft');
-      _transcriptLines.add('${durationText(_seconds)} You (signs): $draft');
       _recognitionStatus = 'Sent ✓';
     });
   }
 
-  /// Sends a chat message while the call is running.
   void _sendChatMessage() {
     String text = _chatController.text.trim();
     if (text.isEmpty) {
@@ -232,52 +361,48 @@ class _CallScreenState extends State<CallScreen> {
         time: DateTime.now(),
       ),
     );
+    CallService.instance.noteChatMessage(text);
     _chatController.clear();
-    setState(() {
-      _transcriptLines.add('${durationText(_seconds)} You (chat): $text');
-    });
   }
 
-  /// Returns the newest caption line, or a short wait line.
-  String _latestCaption() {
-    if (_captionLines.isEmpty) {
-      return 'Waiting for the first caption…';
+  // ----- Building ----------------------------------------------------------
+
+  /// Returns the status line, for example 'Sara · Connected · 01:05'.
+  String _statusText() {
+    CallService service = CallService.instance;
+    String name = widget.contact.name;
+    switch (service.phase.value) {
+      case CallPhase.idle:
+      case CallPhase.calling:
+        return '$name · Calling…';
+      case CallPhase.ringing:
+        return '$name · Ringing';
+      case CallPhase.connecting:
+        return '$name · Connecting…';
+      case CallPhase.connected:
+        return '$name · Connected · '
+            '${durationText(service.call?.seconds ?? 0)}';
+      case CallPhase.ended:
+        return service.endMessage;
     }
-    return _captionLines[_captionLines.length - 1];
   }
 
-  /// Builds the status line at the top of the page.
   Widget _buildStatusLine() {
+    bool hasEnded = CallService.instance.phase.value == CallPhase.ended;
     return Text(
-      '${widget.contact.name} · Simulated connection · '
-      '${durationText(_seconds)}',
+      _statusText(),
       textAlign: TextAlign.center,
-      style: const TextStyle(
-        color: AppColors.textPrimary,
+      style: TextStyle(
+        color: hasEnded ? AppColors.danger : AppColors.textPrimary,
         fontSize: 14,
         fontWeight: FontWeight.w600,
       ),
     );
   }
 
-  /// Builds the two control rows at the bottom of the page.
-  Widget _buildControls() {
-    return CallControls(
-      isMicrophoneOn: _isMicrophoneOn,
-      isCameraOn: _isCameraOn,
-      areSignsOn: _areSignsOn,
-      areCaptionsOn: _areCaptionsOn,
-      onMicrophoneTapped: _toggleMicrophone,
-      onCameraTapped: _toggleCamera,
-      onFlipTapped: () => _showMessage('Camera is coming soon'),
-      onEndCallTapped: _endCall,
-      onSignsTapped: _toggleSigns,
-      onCaptionsTapped: _toggleCaptions,
-    );
-  }
-
-  /// Builds the scrolling body of the page.
   Widget _buildBody() {
+    CallService service = CallService.instance;
+    List<CaptionLine> captions = service.captions.value;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -289,12 +414,17 @@ class _CallScreenState extends State<CallScreen> {
             contact: widget.contact,
             isVideo: widget.isVideo,
             isCameraOn: _isCameraOn,
+            isConnected: service.phase.value == CallPhase.connected,
+            showSelfPreview: widget.isVideo || _areSignsOn,
+            remoteView: service.media?.buildRemoteView(),
+            localView: service.media?.buildLocalView(),
           ),
           const SizedBox(height: 12),
           if (_areSignsOn)
             CallRecognitionCard(
               draftController: _draftController,
               status: _recognitionStatus,
+              liveLetter: _liveLetter,
               onDraftChanged: _onDraftChanged,
               onConfirmTapped: _confirmAndShare,
             ),
@@ -302,7 +432,11 @@ class _CallScreenState extends State<CallScreen> {
           if (_areCaptionsOn)
             CallCaptionCard(
               contactName: widget.contact.name,
-              latestCaption: _latestCaption(),
+              lines: captions
+                  .map((CaptionLine line) => line.display(widget.contact.name))
+                  .toList(),
+              isVoiceCaptionOn: _isVoiceCaptionWanted,
+              onVoiceCaptionChanged: _onVoiceCaptionSwitched,
             ),
           if (_areCaptionsOn) const SizedBox(height: 12),
           CallChatPanel(
@@ -312,7 +446,18 @@ class _CallScreenState extends State<CallScreen> {
             onSendTapped: _sendChatMessage,
           ),
           const SizedBox(height: 12),
-          _buildControls(),
+          CallControls(
+            isMicrophoneOn: _isMicrophoneOn,
+            isCameraOn: _isCameraOn,
+            areSignsOn: _areSignsOn,
+            areCaptionsOn: _areCaptionsOn,
+            onMicrophoneTapped: _toggleMicrophone,
+            onCameraTapped: _toggleCamera,
+            onFlipTapped: _flipCamera,
+            onEndCallTapped: _endCall,
+            onSignsTapped: _toggleSigns,
+            onCaptionsTapped: _toggleCaptions,
+          ),
         ],
       ),
     );
@@ -325,17 +470,9 @@ class _CallScreenState extends State<CallScreen> {
       appBar: AppBar(
         backgroundColor: AppColors.headerDark,
         foregroundColor: Colors.white,
-        title: Text(_callTitle()),
+        title: Text(widget.isVideo ? 'Video call' : 'Voice call'),
       ),
       body: _buildBody(),
     );
-  }
-
-  /// Returns the title of the app bar.
-  String _callTitle() {
-    if (widget.isVideo) {
-      return 'Video call';
-    }
-    return 'Voice call';
   }
 }

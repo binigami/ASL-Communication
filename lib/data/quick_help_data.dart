@@ -20,7 +20,10 @@ const Map<String, List<String>> quickHelpTips = {
         'A clock: it waits for the connection and sends by itself.',
     'Long-press a message to reply to it or copy it.',
     'Attach shares a sign card from the dictionary or a saved phrase.',
-    'The call buttons in a chat open the call screen.',
+    'The call buttons in a chat start a voice or video call. Both of you '
+        'need the app open.',
+    'In a call, your signs fill the draft: check it, then tap Confirm & '
+        'Share. "Caption my voice" shows what you say on their screen.',
   ],
   'alerts': [
     'Start listening and ASL Coms watches for the sounds below on every '

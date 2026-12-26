@@ -42,6 +42,10 @@ dependencies:
   # Hands 1122 / 15 to the dialler and the emergency text to the SMS app.
   url_launcher: ^6.3.3
 
+  # Phase 5: real voice and video calls, peer to peer. The set-up messages
+  # and the live captions travel through the ASL Coms server.
+  flutter_webrtc: ^1.8.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

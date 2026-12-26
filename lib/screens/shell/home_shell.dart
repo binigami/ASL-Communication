@@ -3,7 +3,8 @@
 // Translate tab, the front page of ASL Coms. It also lends its tab
 // switching method to TabNavigator, so a pushed screen can send the user to
 // another tab. And it is where a sound heard by SoundDetectionService turns
-// into the flashing alert screen, whichever tab is open at the time.
+// into the flashing alert screen, and an incoming call into the ringing
+// screen, whichever tab is open at the time.
 //
 // A tab is built the first time it is opened and then kept alive behind an
 // Offstage, so coming back to it finds the scroll position and a half
@@ -19,11 +20,13 @@ import 'package:final_project/data/sound_categories.dart';
 import 'package:final_project/data/tap_feedback.dart';
 import 'package:final_project/screens/alerts/alert_overlay_screen.dart';
 import 'package:final_project/screens/alerts/sound_alerts_screen.dart';
+import 'package:final_project/screens/connect/incoming_call_screen.dart';
 import 'package:final_project/screens/connect/connect_screen.dart';
 import 'package:final_project/screens/dictionary/dictionary_screen.dart';
 import 'package:final_project/screens/learn/learn_screen.dart';
 import 'package:final_project/screens/sos/sos_screen.dart';
 import 'package:final_project/screens/translate/live_translator_screen.dart';
+import 'package:final_project/services/call_service.dart';
 import 'package:final_project/services/sound_detection_service.dart';
 import 'package:final_project/services/sound_event_detector.dart';
 import 'package:final_project/theme/app_colors.dart';
@@ -55,6 +58,8 @@ class _HomeShellState extends State<HomeShell> {
     // method is handed to TabNavigator, which every screen can read.
     TabNavigator.instance.goToTab = _onTabSelected;
     SoundDetectionService.instance.onDetection = _showSoundAlert;
+    CallService.instance.attach();
+    CallService.instance.onIncomingCall = _showIncomingCall;
   }
 
   @override
@@ -63,6 +68,7 @@ class _HomeShellState extends State<HomeShell> {
     // not be left behind in TabNavigator.
     TabNavigator.instance.goToTab = null;
     SoundDetectionService.instance.onDetection = null;
+    CallService.instance.onIncomingCall = null;
     super.dispose();
   }
 
@@ -93,6 +99,20 @@ class _HomeShellState extends State<HomeShell> {
       MaterialPageRoute(
         builder: (BuildContext routeContext) {
           return AlertOverlayScreen(category: category, isTest: false);
+        },
+      ),
+    );
+  }
+
+  /// Opens the ringing screen for an incoming call, over any tab.
+  void _showIncomingCall(ActiveCall call) {
+    if (!mounted) {
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (BuildContext routeContext) {
+          return IncomingCallScreen(call: call);
         },
       ),
     );

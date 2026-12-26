@@ -8,7 +8,8 @@
 //  2. Rotate and mirror: phone cameras deliver frames sideways (in the
 //     sensor's orientation), so each output pixel is looked up in the
 //     rotated position. The front camera is mirrored, like a mirror.
-//  3. Colour: Android frames are YUV 4:2:0, iPhone frames are BGRA. Both
+//  3. Colour: Android frames are YUV 4:2:0, iPhone frames are BGRA, and a
+//     frame captured from a video call is decoded to RGBA. All of them
 //     become RGB numbers from 0 to 255, which is what the model expects (it
 //     rescales them itself).
 //
@@ -28,6 +29,10 @@ enum FrameFormat {
 
   /// iPhone: one plane, four bytes per pixel in B, G, R, A order.
   bgra8888,
+
+  /// A decoded picture (for example a frame captured from a video call):
+  /// one plane, four bytes per pixel in R, G, B, A order.
+  rgba8888,
 }
 
 /// One plane of a camera frame.
@@ -156,6 +161,14 @@ Float32List convertFrameToModelInput(
 
 /// Reads one pixel of the raw frame as 0xRRGGBB.
 int _readPixel(CameraFrame frame, int x, int y) {
+  if (frame.format == FrameFormat.rgba8888) {
+    FramePlane plane = frame.planes[0];
+    int offset = y * plane.bytesPerRow + x * 4;
+    int red = plane.bytes[offset];
+    int green = plane.bytes[offset + 1];
+    int blue = plane.bytes[offset + 2];
+    return (red << 16) | (green << 8) | blue;
+  }
   if (frame.format == FrameFormat.bgra8888) {
     FramePlane plane = frame.planes[0];
     int offset = y * plane.bytesPerRow + x * 4;

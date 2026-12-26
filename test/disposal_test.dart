@@ -13,10 +13,12 @@ import 'package:final_project/models/contact.dart';
 import 'package:final_project/models/sign.dart';
 import 'package:final_project/screens/alerts/alert_overlay_screen.dart';
 import 'package:final_project/screens/connect/call_screen.dart';
+import 'package:final_project/services/call_service.dart';
 import 'package:final_project/screens/dictionary/sign_detail_screen.dart';
 import 'package:final_project/screens/shared/fingerspell_screen.dart';
 import 'package:final_project/data/sound_categories.dart';
 
+import 'platform_fakes.dart';
 import 'test_helpers.dart';
 
 void main() {
@@ -76,15 +78,22 @@ void main() {
     seedDemoChats();
     Contact? sara = ChatStore.instance.findContact('sara');
     // seedDemoChats has just put Sara in the list.
+    PlatformFakes.permissionAnswer = permissionGranted;
     await tester.pumpWidget(
       wrapPage(CallScreen(contact: sara!, isVideo: true)),
     );
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('Sara · Simulated connection · 00:01'), findsOneWidget);
+    // Nothing is connected in this test, so the call ends at once and says
+    // why; the clock and the close timer are both running now.
+    expect(
+      find.text('You are offline. Calls need the ASL Coms server.'),
+      findsOneWidget,
+    );
 
     await disposeAndWait(tester);
     // Leaving the screen still counts as the end of the call.
     expect(ChatStore.instance.callRecords.length, 1);
+    expect(CallService.instance.isBusy, isFalse);
   });
 
   testWidgets('a replay that reached its last frame leaves no timer', (

@@ -40,7 +40,7 @@
 | `pubspec.yaml` SDK constraint | `sdk: ^3.13.4` |
 | Flutter SDK constraint | *not declared* (only the Dart `sdk:` bound exists) |
 | `flutter analyze` | **No issues found!** — exit code 0 |
-| `flutter test` | **All tests passed!** — 256 tests, exit code 0 |
+| `flutter test` | **All tests passed!** — 273 tests, exit code 0 |
 | `cd server && dart test` | **All tests passed!** — 17 tests, exit code 0 |
 | `flutter build apk --debug` | **✓ Built build/app/outputs/flutter-apk/app-debug.apk** |
 | Lints | `package:flutter_lints/flutter.yaml`, no rule overrides |
@@ -55,16 +55,16 @@ with `tester.ensureVisible()` the way a real user reaches them.
 
 | Area | Files | Lines |
 | --- | --- | --- |
-| `lib/` | 94 Dart files | 17,317 |
-| `test/` | 20 test files + 4 helpers (`test_helpers`, `platform_fakes`, `flutter_test_config`, `server_harness`) | 6,357 |
+| `lib/` | 99 Dart files | 18,960 |
+| `test/` | 21 test files + 5 helpers (`test_helpers`, `platform_fakes`, `flutter_test_config`, `server_harness`, `call_fakes`) | 6,964 |
 | `server/` | 7 Dart files (own package) | 1,223 |
 
 ---
 
 ## 3. Dependencies — Current Reality
 
-Eleven third-party packages: one from Phase 1, five from Phase 2, three from Phase 3,
-two from Phase 4.
+Twelve third-party packages: one from Phase 1, five from Phase 2, three from Phase 3,
+two from Phase 4, one from Phase 5.
 
 ```yaml
 environment:
@@ -84,6 +84,7 @@ dependencies:
   torch_light: ^2.0.0          # 2.0.0 — blinking torch on alerts
   web_socket_channel: ^3.0.3   # 3.0.3 — the one connection to the ASL Coms server
   url_launcher: ^6.3.3         # 6.3.3 — SOS: tel: and sms: links
+  flutter_webrtc: ^1.8.0       # 1.8.0 — peer-to-peer voice and video calls
 
 dev_dependencies:
   flutter_test:
@@ -110,7 +111,7 @@ flutter:
 | `yamnet_labels.txt` | 521 AudioSet display names in output order (from `yamnet_class_map.csv`) |
 | `LICENSE_yamnet.txt` | Sources and the Apache-2.0 notice |
 
-Still absent: `flutter_webrtc` (Phase 5). The server package depends only on `crypto`
+Nothing planned is missing any more. The server package depends only on `crypto`
 (plus `test` and `lints` for development).
 
 ---
@@ -146,9 +147,9 @@ Still absent: `flutter_webrtc` (Phase 5). The server package depends only on `cr
   `android.speech.RecognitionService` (speech_to_text), and removes the camera plugin's
   `WRITE_EXTERNAL_STORAGE` / `READ_EXTERNAL_STORAGE` with `tools:node="remove"`, because
   the app never saves a picture.
-- Phase 5 will additionally need `MODIFY_AUDIO_SETTINGS` and `ACCESS_NETWORK_STATE`
-  for `flutter_webrtc`. They are deliberately **not** declared yet, so the app never
-  asks for a permission it does not use.
+- Phase 5 declared `MODIFY_AUDIO_SETTINGS` (earpiece ↔ loudspeaker) and
+  `ACCESS_NETWORK_STATE` for `flutter_webrtc`. Its `audioswitch` library also adds
+  `BLUETOOTH` (maxSdk 30, granted at install) so calls can use a Bluetooth headset.
 
 ### Verified in the merged manifest
 
@@ -225,16 +226,17 @@ ASL-Communication/
 │   │
 │   ├── screens/                        30 files across 9 feature folders
 │   │   ├── shell/home_shell.dart       (111)  6-tab NavigationBar
-│   │   ├── connect/                    8 files
+│   │   ├── connect/                    9 files
 │   │   │   ├── connect_screen.dart          (58)   auth gate
 │   │   │   ├── login_screen.dart            (200)
 │   │   │   ├── register_screen.dart         (228)
 │   │   │   ├── connect_home_screen.dart     (391)  contacts + calls tabs
 │   │   │   ├── chat_screen.dart             (547)
-│   │   │   ├── call_screen.dart             (340)
-│   │   │   ├── call_cards.dart              (218)
+│   │   │   ├── call_screen.dart             (478)  real call, signs + voice captions
+│   │   │   ├── incoming_call_screen.dart    (229)  rings over any tab (pulse + buzz)
+│   │   │   ├── call_cards.dart              (262)  My signs, Live captions, chat
 │   │   │   ├── call_controls.dart           (151)
-│   │   │   └── call_video_area.dart         (142)
+│   │   │   └── call_video_area.dart         (166)  remote video + self preview
 │   │   ├── translate/                  2 files
 │   │   │   ├── live_translator_screen.dart  (603)
 │   │   │   └── translate_cards.dart         (376)
@@ -268,7 +270,7 @@ ASL-Communication/
 │   │   ├── app_motion.dart             (44)   4 durations, 2 curves, Hero tags
 │   │   └── app_theme.dart              (72)   the one light ThemeData
 │   │
-│   ├── services/                       13 files — Phase 2 ML + speech, Phase 3 sound, Phase 4 server
+│   ├── services/                       17 files — Phase 2 ML + speech, Phase 3 sound, Phase 4 server, Phase 5 calls
 │   │   ├── sign_classifier.dart        (152)  loads the .tflite once, isolate inference
 │   │   ├── camera_frame_converter.dart (210)  YUV/BGRA → cropped, rotated 160×160 RGB
 │   │   ├── prediction_smoother.dart    (113)  N agreeing frames → one committed label
@@ -281,7 +283,11 @@ ASL-Communication/
 │   │   ├── alert_feedback_service.dart (129)  vibration amplitude + torch
 │   │   ├── socket_service.dart         (362)  one WebSocket, request/reply, backoff
 │   │   ├── connect_service.dart        (378)  sign-in, resume → sync → outbox, events
-│   │   └── phone_actions.dart          (53)   tel: / sms: through url_launcher
+│   │   ├── phone_actions.dart          (53)   tel: / sms: through url_launcher
+│   │   ├── call_service.dart           (623)  call state machine, signalling, captions
+│   │   ├── call_media.dart             (318)  CallMedia interface + WebRtcCallMedia
+│   │   ├── call_sign_reader.dart       (134)  call camera frames → sign model
+│   │   └── call_voice_captioner.dart   (85)   speech to text → live captions
 │   │
 │   └── widgets/                        15 reusable widgets
 │       ├── app_card.dart               (40)
@@ -322,6 +328,9 @@ ASL-Communication/
     ├── sign_classifier_test.dart       (33)   Phase 2 — runs the real model
     ├── sound_detection_test.dart       (208)  Phase 3 — includes the real YAMNet
     ├── socket_service_test.dart        (258)  Phase 4 — backoff, timeouts, real WebSocket
+    ├── call_screen_test.dart           (591)  Phase 5 — 20 call flows on the real hub
+    ├── call_pipeline_test.dart         (126)  Phase 5 — RGBA, decode, real model
+    ├── call_fakes.dart                 (115)  FakeCallMedia (pretend WebRTC)
     ├── server_harness.dart             (208)  the real hub in memory + RawClient
     ├── test_helpers.dart               (95)   store resets + mock storage
     ├── platform_fakes.dart             (204)  fake permission/TTS/STT/vibration/torch + FakeMicrophone
@@ -568,7 +577,7 @@ These are the standing rules for every file in `lib/`:
 
 | # | Tab | Built | Real vs. mocked |
 | --- | --- | --- | --- |
-| 0 | **Connect** | Auth gate, login (with Server address), register, connection strip, contacts + call-history tabs, chat with ticks, call screen | **Real since Phase 4:** accounts, contacts, presence and chat run on the ASL Coms server, with delivery ticks, live incoming messages, an offline outbox and automatic reconnect. Calls are still a `Timer` with one hard-coded `sampleCaption` (Phase 5). |
+| 0 | **Connect** | Auth gate, login (with Server address), register, connection strip, contacts + call-history tabs, chat with ticks, call screen | **Real since Phase 4:** accounts, contacts, presence and chat run on the ASL Coms server, with delivery ticks, live incoming messages, an offline outbox and automatic reconnect. **Real since Phase 5:** WebRTC voice and video calls with an incoming-call screen over any tab, and live captions both ways (speech to text from the speaker, signs read from the call camera). |
 | 1 | **Translate** | Live camera, prediction card, demo letter strip (fallback), word suggestions, situation phrases, message canvas, share-to-chat, large-text view | **Real since Phase 2:** the on-device model reads fingerspelling, committed letters / space / delete type into the message, Flip camera, Speak (TTS) and the reply mic (STT). Words mode is still "(soon)". |
 | 2 | **Learn** | Lessons tab, `PageView` lesson walkthrough, quiz tab, result screen, progress tab, camera practice | Quizzes, scoring, mistake tracking and weakest-sign ranking are **fully real**. Camera practice **checks the user's sign with the live model** (Phase 2). |
 | 3 | **Dictionary** | 3-column grid, search + category + hands filters, favorites chip, detail page with replay, side-by-side compare, Find by Camera | Search, filtering, favorites and compare are **fully real**; Find by Camera opens the sign it recognises (Phase 2). All 46 signs share `placeholderNotes` ("Handshape notes coming soon.") and `placeholderSteps`; images are drawn `SignPlaceholderImage` boxes. |
@@ -580,20 +589,20 @@ These are the standing rules for every file in `lib/`:
 
 Removed in Phase 2: the three camera placeholders, all three
 `'Speaking aloud is coming soon'`, `'Speech to text is coming soon'` and the Translate
-`'Camera is coming soon'`. Still in the code:
+`'Camera is coming soon'`. Removed in Phase 4: calling, texting, the sample contacts and
+the Preview note. Removed in Phase 5: the call's `'Camera is coming soon'`,
+`sampleCaption` and the simulated connection. Still in the code, all for Phase 6:
 
-- `'Camera is coming soon'` — `call_screen.dart:271` (Phase 5)
 - `'Comparison notes coming soon.'` — `compare_screen.dart:198`
 - `'Image coming soon'` — `sign_placeholder_image.dart:154`
 - `placeholderNotes` / `placeholderSteps` — `sign_data.dart:9–14`
-- `sampleCaption = 'Hi Alex, how are you?'` — `call_screen.dart:24`
 
 ---
 
 ## 10. Target Backend & ML Plan
 
 This is the contract for Phases 1–5. 10.1 (Phase 1), 10.2 and 10.3 (Phase 2), 10.4
-(Phase 3) and 10.5 (Phase 4) are built; only 10.6 remains.
+(Phase 3), 10.5 (Phase 4) and 10.6 (Phase 5) are all built.
 
 ### 10.1 Local persistence — `shared_preferences` ✅ **done in Phase 1**
 
@@ -712,21 +721,35 @@ app: ConnectService ──► SocketService ──► WebSocketTransport ══ 
 - **Security note**: `ws://` is plain text, fine on a home or lab Wi-Fi only. Use
   `wss://` behind TLS before going online. The app already accepts `wss://` addresses.
 
-### 10.6 Calls — WebRTC with bidirectional live subtitles
+### 10.6 Calls — WebRTC with bidirectional live subtitles ✅ **done in Phase 5**
 
-- **`flutter_webrtc`** carries P2P voice and video; the WebSocket channel carries the
-  offer/answer/ICE signalling.
-- The subtitle track runs **both ways at once**, which is the whole point of the feature:
-  - the hearing peer's audio → `speech_to_text` → captions the deaf user reads;
-  - the deaf user's signing → the MobileNetV2 pipeline → subtitles the hearing peer reads.
-- `CallScreen` already owns `_captionLines`, `_areCaptionsOn`, the transcript list and
-  the in-call chat, so real streams drop into existing plumbing rather than new UI.
-- `CallRecord` and the `messageTypeCallSummary` chat message already exist for transcripts.
-- Requires `CAMERA`, `RECORD_AUDIO` and `INTERNET`.
+- **`CallService`** runs one call at a time over the Phase 4 relay: `offer` → `answer`
+  → `ice` both ways (queued until the offer or answer is applied), plus `decline`,
+  `busy`, `hangup` and `caption`. It handles a 30 s ring timeout, reports every end
+  reason in words, counts connected seconds, saves a `CallRecord` on both phones, and
+  posts the transcript summary from the caller only.
+- **`CallMedia`** hides `flutter_webrtc` (getUserMedia, peer connection, renderers,
+  mute, camera, flip, `captureFrame`). The tests use `FakeCallMedia`.
+- **Captions, both ways at once:**
+  - *speech → text*: `CallVoiceCaptioner` runs speech to text on the **speaker's** phone
+    and sends each sentence as it grows (same id, then `final`). It restarts after
+    Android's pause cut-off.
+  - *signs → text*: `CallSignReader` takes ~3 pictures a second from the **call's own
+    camera track** (the camera plugin can't open a camera WebRTC already holds),
+    decodes them with `dart:ui`, and runs the Phase 2 model and smoother. The letters
+    fill the draft, and **Confirm & Share** sends it. 106/112 on real photos through
+    this path.
+- **Incoming calls** ring over any tab (`IncomingCallScreen`): a pulsing ring and a buzz
+  every second at the Alerts vibration strength, instead of a sound.
+- **Microphone sharing**: calls and speech to text borrow the microphone from the sound
+  alerts with reference-counted `suspend()` / `resume()`.
+- **Networks**: STUN only by default; a TURN relay can be passed with
+  `--dart-define=ASL_TURN_URL=… ASL_TURN_USER=… ASL_TURN_PASS=…` for strict mobile
+  networks.
 
 ---
 
-## 11. Known Gaps After Phase 3
+## 11. Known Gaps After Phase 5
 
 Phase 1 closed the configuration, persistence and polish gaps. What is left is the
 real-integration work of Phases 2–6, plus a short tail of housekeeping.
@@ -768,14 +791,23 @@ real-integration work of Phases 2–6, plus a short tail of housekeeping.
     server with delivery ticks and an offline outbox; SOS opens the dialler and the SMS
     app. 17 server tests, 24 new or rewritten app tests, including a real-WebSocket run.
 
+### Closed in Phase 5
+
+12. ~~Simulated calls with a hard-coded caption~~ → WebRTC voice and video calls,
+    incoming calls over any tab, live captions both ways, real mute, camera and flip,
+    and a transcript in the chat. 25 new or rewritten tests, including the real model
+    on decoded call pictures.
+
 ### Still open
 
-1. **No WebRTC** — Phase 5. The signalling relay is ready (`ConnectService.sendSignal`
-   and `signalListeners`).
-2. **Phases 2–4 have not run on real phones yet** — no device was connected. Camera
-   orientation, sign recognition quality, the smoother and sound thresholds, and a
-   two-phone chat over Wi-Fi all need a real-device pass. iOS also still needs the
-   permission_handler Podfile macros (camera, microphone, speech).
+1. **Phases 2–5 have not run on real phones yet** — no device was connected. Camera
+   orientation, sign recognition quality, the smoother and sound thresholds, a
+   two-phone chat, and a two-phone call (same Wi-Fi, then across networks) all need a
+   real-device pass. iOS also still needs the permission_handler Podfile macros
+   (camera, microphone, speech).
+2. **Speech to text during a call** depends on the phone letting WebRTC and the speech
+   recogniser share the microphone. Some Android phones give it to only one. Typing in
+   the in-call chat is the fallback.
 3. Sound alerts only work while the app is open (no foreground service).
 4. All 46 signs still share `placeholderNotes` / `placeholderSteps`, and images are
    still drawn `SignPlaceholderImage` boxes (Phase 6).
@@ -783,8 +815,8 @@ real-integration work of Phases 2–6, plus a short tail of housekeeping.
    single light palette.
 6. `README.md` is still the 17-line Flutter stub; `LECTURE_MAP.md` does not exist (Phase 6).
 7. Release builds are signed with the **debug** keystore (Phase 6).
-8. Phase 5 will need `MODIFY_AUDIO_SETTINGS` and `ACCESS_NETWORK_STATE` added to the
-   manifest for `flutter_webrtc`.
+8. Calls and alerts only reach a phone that has the app open: there are no push
+   notifications and no background service.
 9. `ChatStore` still writes its whole copy to `shared_preferences` on every change.
    That's fine for a class project's chat sizes; with thousands of messages, a
    database such as `sqflite` would be the next step.

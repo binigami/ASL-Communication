@@ -13,8 +13,10 @@
 // Android only lets an app record while it is on screen (background
 // recording needs a foreground service, which is out of scope), so the
 // microphone is closed when the app goes to the background and opened
-// again when it returns. Speech to text needs the microphone too, so it
-// borrows it with suspend() and gives it back with resume().
+// again when it returns. Speech to text and calls need the microphone too,
+// so they borrow it with suspend() and give it back with resume(). Borrows
+// are counted: during a call with live captions both hold it, and the
+// alerts only come back when the last one gives it back.
 
 import 'dart:async';
 import 'dart:typed_data';
@@ -137,8 +139,11 @@ class SoundDetectionService with WidgetsBindingObserver {
   /// True while the user wants the app to listen.
   bool _isWanted = false;
 
-  /// True while speech to text has borrowed the microphone.
-  bool _isSuspended = false;
+  /// How many features have borrowed the microphone right now.
+  int _borrowers = 0;
+
+  /// True while somebody has borrowed the microphone.
+  bool get _isSuspended => _borrowers > 0;
 
   bool _isObservingLifecycle = false;
   MicrophoneSource? _microphone;
@@ -170,10 +175,15 @@ class SoundDetectionService with WidgetsBindingObserver {
   /// Starts listening (asks for the microphone the first time).
   Future<void> start() async {
     _isWanted = true;
-    _isSuspended = false;
     if (!_isObservingLifecycle) {
       WidgetsBinding.instance.addObserver(this);
       _isObservingLifecycle = true;
+    }
+    if (_isSuspended) {
+      // A call or speech to text has the microphone; listening starts
+      // when it is given back.
+      status.value = SoundListeningStatus.paused;
+      return;
     }
     await _open();
   }
@@ -181,28 +191,31 @@ class SoundDetectionService with WidgetsBindingObserver {
   /// Stops listening.
   Future<void> stop() async {
     _isWanted = false;
-    _isSuspended = false;
     await _close(SoundListeningStatus.off);
   }
 
-  /// Lends the microphone to speech to text.
+  /// Borrows the microphone, for speech to text or a call. Every suspend()
+  /// must be matched by one resume().
   Future<void> suspend() async {
-    if (!_isWanted ||
-        _isSuspended ||
-        status.value != SoundListeningStatus.listening) {
-      return;
+    _borrowers++;
+    bool isOpen =
+        status.value == SoundListeningStatus.listening ||
+        status.value == SoundListeningStatus.starting;
+    if (_isWanted && isOpen) {
+      await _close(SoundListeningStatus.paused);
     }
-    _isSuspended = true;
-    await _close(SoundListeningStatus.paused);
   }
 
-  /// Takes the microphone back after speech to text.
+  /// Gives the microphone back. Listening starts again once nobody else
+  /// holds it.
   Future<void> resume() async {
-    if (!_isSuspended) {
+    if (_borrowers == 0) {
       return;
     }
-    _isSuspended = false;
-    if (_isWanted) {
+    _borrowers--;
+    if (_borrowers == 0 &&
+        _isWanted &&
+        status.value == SoundListeningStatus.paused) {
       await _open();
     }
   }
@@ -212,7 +225,7 @@ class SoundDetectionService with WidgetsBindingObserver {
   void forgetForTests() {
     _generation++;
     _isWanted = false;
-    _isSuspended = false;
+    _borrowers = 0;
     _subscription = null;
     _microphone = null;
     _pending.clear();

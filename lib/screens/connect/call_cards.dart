@@ -1,5 +1,5 @@
 // The three cards in the middle of the call screen: the sign recognition
-// draft, the captions of the other person and the chat panel. They are
+// draft, the live captions of both people and the chat panel. They are
 // kept here so call_screen.dart stays short. Each one only draws what the
 // call screen hands it and reports taps back with a callback.
 
@@ -12,8 +12,8 @@ import 'package:final_project/widgets/outlined_action_button.dart';
 import 'package:final_project/widgets/section_label.dart';
 import 'package:final_project/widgets/tag_pill.dart';
 
-/// The card that the sign model will fill in later. Until then the user
-/// can type in the draft field, which is why it carries a Demo tag.
+/// The card the call camera fills with the letters the user signs. The
+/// draft can also be typed or corrected by hand before it is shared.
 class CallRecognitionCard extends StatelessWidget {
   const CallRecognitionCard({
     super.key,
@@ -21,12 +21,16 @@ class CallRecognitionCard extends StatelessWidget {
     required this.status,
     required this.onDraftChanged,
     required this.onConfirmTapped,
+    this.liveLetter = '',
   });
+
+  /// The letter the camera sees right now, or ''.
+  final String liveLetter;
 
   /// Holds the draft text.
   final TextEditingController draftController;
 
-  /// 'Recognizing…', 'Draft ready' or 'Sent ✓'.
+  /// For example 'Sign inside your camera picture', 'Draft ready' or 'Sent ✓'.
   final String status;
 
   /// Called on every key press in the draft field.
@@ -43,8 +47,8 @@ class CallRecognitionCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Expanded(child: SectionLabel(text: 'My recognition')),
-              const TagPill(text: 'Demo'),
+              const Expanded(child: SectionLabel(text: 'My signs')),
+              if (liveLetter.isNotEmpty) TagPill(text: 'Seeing $liveLetter'),
             ],
           ),
           const SizedBox(height: 6),
@@ -58,7 +62,7 @@ class CallRecognitionCard extends StatelessWidget {
             onChanged: onDraftChanged,
             decoration: const InputDecoration(
               labelText: 'Draft',
-              hintText: 'Type to try it, signs will fill this later',
+              hintText: 'Your signed letters appear here',
             ),
           ),
           const SizedBox(height: 10),
@@ -76,20 +80,60 @@ class CallRecognitionCard extends StatelessWidget {
   }
 }
 
-/// The card with the newest caption of the other person. The first line is
-/// sample text, because speech to text is not in this version yet.
+/// The live captions of the call: what the other person says or signs,
+/// and what the user sent, newest at the bottom. The switch sends the
+/// user's own voice as captions.
 class CallCaptionCard extends StatelessWidget {
   const CallCaptionCard({
     super.key,
     required this.contactName,
-    required this.latestCaption,
+    required this.lines,
+    required this.isVoiceCaptionOn,
+    required this.onVoiceCaptionChanged,
   });
 
   /// The name of the other person.
   final String contactName;
 
-  /// The newest caption line.
-  final String latestCaption;
+  /// Every caption line so far, oldest first, ready to show.
+  final List<String> lines;
+
+  /// True while the user's voice is being captioned.
+  final bool isVoiceCaptionOn;
+
+  /// Switches the voice captions.
+  final void Function(bool isOn) onVoiceCaptionChanged;
+
+  /// Builds the newest lines; the newest one is large.
+  List<Widget> _buildLines() {
+    if (lines.isEmpty) {
+      return [
+        const Text(
+          'Captions appear here when either of you speaks or shares signs.',
+          style: TextStyle(color: AppColors.textMuted, fontSize: 14),
+        ),
+      ];
+    }
+    int first = lines.length > 4 ? lines.length - 4 : 0;
+    List<Widget> widgets = [];
+    for (int index = first; index < lines.length; index++) {
+      bool isNewest = index == lines.length - 1;
+      widgets.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Text(
+            lines[index],
+            style: TextStyle(
+              color: isNewest ? AppColors.textPrimary : AppColors.textMuted,
+              fontSize: isNewest ? 18 : 14,
+              fontWeight: isNewest ? FontWeight.w700 : FontWeight.normal,
+            ),
+          ),
+        ),
+      );
+    }
+    return widgets;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -97,22 +141,22 @@ class CallCaptionCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: SectionLabel(text: '$contactName · Speech captions'),
-              ),
-              const TagPill(text: 'Sample caption'),
-            ],
-          ),
+          const SectionLabel(text: 'Live captions'),
           const SizedBox(height: 8),
-          Text(
-            latestCaption,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
+          // Live region: a screen reader announces each new caption.
+          Semantics(
+            liveRegion: true,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: _buildLines(),
             ),
+          ),
+          SwitchListTile(
+            value: isVoiceCaptionOn,
+            onChanged: onVoiceCaptionChanged,
+            title: const Text('Caption my voice'),
+            subtitle: Text('$contactName reads what you say'),
+            contentPadding: EdgeInsets.zero,
           ),
         ],
       ),

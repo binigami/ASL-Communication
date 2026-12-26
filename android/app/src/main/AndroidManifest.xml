@@ -16,6 +16,11 @@
     <!-- The WebSocket chat and the WebRTC calls. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- WebRTC calls: switching between the earpiece and the loudspeaker,
+         and noticing when the phone moves between Wi-Fi and mobile data. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <!-- The buzz of a sound alert, set by the Vibration strength slider. -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
