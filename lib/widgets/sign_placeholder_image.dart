@@ -13,6 +13,7 @@ class SignPlaceholderImage extends StatelessWidget {
     required this.label,
     this.isCompact = false,
     this.showLabel = true,
+    this.heroTag = '',
   });
 
   /// The label of the sign, for example 'A' or 'Hello'.
@@ -24,6 +25,12 @@ class SignPlaceholderImage extends StatelessWidget {
   /// False in a quiz question, where showing the label would give the
   /// answer away. A question mark is shown instead.
   final bool showLabel;
+
+  /// Links the small box in the Dictionary grid to the big box on the detail
+  /// page, so the image flies between the two screens. It is '' everywhere
+  /// a sign is shown without that pairing, which switches the Hero off. Two
+  /// boxes on the same screen must never share a tag.
+  final String heroTag;
 
   /// Picks the icon size for the small and the large version.
   double _iconSize() {
@@ -58,8 +65,49 @@ class SignPlaceholderImage extends StatelessWidget {
     return const EdgeInsets.all(16);
   }
 
+  /// Describes the box in one sentence. The hand icon, the big letter and
+  /// the "Image coming soon" caption are three separate pieces of text to a
+  /// screen reader, which reads as noise, so they are replaced by one label.
+  String _spokenLabel() {
+    if (!showLabel) {
+      return 'Hidden sign, shown as a question mark';
+    }
+    return 'Sign for $label, picture coming soon';
+  }
+
   @override
   Widget build(BuildContext context) {
+    Widget box = Semantics(
+      label: _spokenLabel(),
+      image: true,
+      // The pieces inside are decorative once the label above says what the
+      // box is, so they are kept out of the screen reader.
+      excludeSemantics: true,
+      child: _buildBox(),
+    );
+    if (heroTag.isEmpty) {
+      return box;
+    }
+    return Hero(
+      tag: heroTag,
+      // The small card and the big detail box are different sizes, so the
+      // flying copy is given the size it is travelling to. Without this the
+      // text inside would be laid out at the old width and overflow.
+      flightShuttleBuilder: (
+        BuildContext flightContext,
+        Animation<double> animation,
+        HeroFlightDirection direction,
+        BuildContext fromContext,
+        BuildContext toContext,
+      ) {
+        return toContext.widget;
+      },
+      child: box,
+    );
+  }
+
+  /// Builds the box itself, with or without a Hero around it.
+  Widget _buildBox() {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(

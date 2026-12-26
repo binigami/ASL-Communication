@@ -251,6 +251,10 @@ void main() {
 
       await tester.tap(find.text('Quiz'));
       await tester.pumpAndSettle();
+      // On the smallest phone the button sits below the fold, so the test
+      // scrolls to it first, the way a real user would.
+      await tester.ensureVisible(find.text('Start quiz'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Start quiz'));
       await tester.pumpAndSettle();
       expect(
@@ -417,14 +421,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
 
+    // The quick phrases and the Flip button are below the fold on a 320 wide
+    // phone, so the test scrolls to each one before tapping it.
+    await tester.ensureVisible(
+      find.text('Please write down what you are saying'),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Please write down what you are saying'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
 
+    await tester.ensureVisible(find.text('Flip 180°'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Flip 180°'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
 
+    // Emergency needs no scrolling: it is pinned to the bottom of the page,
+    // so it is reachable at every screen size and scroll position.
     await tester.tap(find.text('Emergency'));
     await tester.pumpAndSettle();
     expect(

@@ -15,6 +15,15 @@ import 'package:final_project/screens/sos/sos_screen.dart';
 
 import 'test_helpers.dart';
 
+/// Returns how far the message canvas is turned: 0 when it is upright and
+/// 0.5 when it is upside down for the person opposite.
+double canvasTurns(WidgetTester tester) {
+  AnimatedRotation rotation = tester.widget<AnimatedRotation>(
+    find.byType(AnimatedRotation),
+  );
+  return rotation.turns;
+}
+
 /// Saves a profile with these emergency contact details.
 void saveProfileWithContact(String name, String phone) {
   ProfileStore.instance.saveProfile(
@@ -110,15 +119,18 @@ void main() {
 
     await tester.enterText(find.byType(TextField), 'Help');
     await tester.pumpAndSettle();
-    expect(find.byType(RotatedBox), findsNothing);
+    // The canvas turns with an AnimatedRotation, so the test reads the
+    // number of turns rather than looking for a RotatedBox. 0 is upright
+    // and 0.5 is half a turn, which is exactly upside down.
+    expect(canvasTurns(tester), 0.0);
 
     await tester.tap(find.text('Flip 180°'));
     await tester.pumpAndSettle();
-    expect(find.byType(RotatedBox), findsOneWidget);
+    expect(canvasTurns(tester), 0.5);
 
     await tester.tap(find.text('Flip 180°'));
     await tester.pumpAndSettle();
-    expect(find.byType(RotatedBox), findsNothing);
+    expect(canvasTurns(tester), 0.0);
   });
 
   testWidgets('Full screen and Show in ASL need a message first', (

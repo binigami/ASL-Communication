@@ -5,6 +5,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:final_project/theme/app_colors.dart';
+import 'package:final_project/theme/app_motion.dart';
 
 /// A small pill with a colored dot and a short status text.
 class StatusBadge extends StatelessWidget {
@@ -18,7 +19,11 @@ class StatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    // The badge changes when the camera or the microphone changes state, so
+    // the pill and the dot ease into the new color instead of jumping.
+    return AnimatedContainer(
+      duration: AppMotion.normal,
+      curve: AppMotion.move,
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(999),
@@ -28,7 +33,9 @@ class StatusBadge extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
+          AnimatedContainer(
+            duration: AppMotion.normal,
+            curve: AppMotion.move,
             width: 8,
             height: 8,
             decoration: BoxDecoration(color: color, shape: BoxShape.circle),

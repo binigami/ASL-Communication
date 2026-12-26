@@ -2,6 +2,7 @@
 // The call screen writes one of these when a call ends, and the Calls tab
 // of the Connect page lists them.
 
+import 'package:final_project/data/json_read.dart';
 import 'package:final_project/data/time_format.dart';
 
 /// One finished call.
@@ -53,5 +54,27 @@ class CallRecord {
   /// Returns the time of day the call ended.
   String clockTime() {
     return clockTimeOf(time);
+  }
+
+  /// Turns the call into the map that gets saved.
+  Map<String, dynamic> toJson() {
+    return {
+      'contactId': contactId,
+      'isVideo': isVideo,
+      'isOutgoing': isOutgoing,
+      'durationSeconds': durationSeconds,
+      'time': time.millisecondsSinceEpoch,
+    };
+  }
+
+  /// Rebuilds a call from a saved map.
+  factory CallRecord.fromJson(Map<String, dynamic> json, DateTime fallback) {
+    return CallRecord(
+      contactId: jsonString(json, 'contactId', ''),
+      isVideo: jsonBool(json, 'isVideo', false),
+      isOutgoing: jsonBool(json, 'isOutgoing', true),
+      durationSeconds: jsonInt(json, 'durationSeconds', 0),
+      time: jsonTime(json, 'time', fallback),
+    );
   }
 }

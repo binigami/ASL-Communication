@@ -1,9 +1,15 @@
 // The one shared copy of the contacts, the chats and the call history.
-// All of it is sample data in this build, because there is no server yet,
-// and the Connect page labels it as sample data on screen. The Translate
-// page and the Dictionary also write into these chats when the user shares
-// a message or a sign.
+// The four contacts and Sara's two opening messages are still sample data,
+// because there is no server yet, and the Connect page labels them as
+// sample data on screen. What is real now is that anything the user adds on
+// top of that sample data is kept in shared_preferences, so a chat is not
+// lost when the app closes. The server takes these three lists over in the
+// WebSocket phase.
 
+import 'dart:async';
+
+import 'package:final_project/data/json_read.dart';
+import 'package:final_project/data/storage_service.dart';
 import 'package:final_project/models/call_record.dart';
 import 'package:final_project/models/chat_message.dart';
 import 'package:final_project/models/contact.dart';
@@ -23,6 +29,72 @@ class ChatStore {
 
   /// The finished calls, newest first.
   final List<CallRecord> callRecords = [];
+
+  /// Reads the saved contacts, messages and calls back. A key that was
+  /// never written keeps the sample data it started with, so a brand new
+  /// install still opens on the storyboard we designed.
+  Future<void> load() async {
+    StorageService storage = StorageService.instance;
+    DateTime fallback = DateTime.now();
+
+    List<dynamic> savedContacts = storage.readJsonArray(StorageKeys.contacts);
+    if (savedContacts.isNotEmpty) {
+      contacts.clear();
+      for (Map<String, dynamic> json in jsonObjectList(savedContacts)) {
+        contacts.add(Contact.fromJson(json));
+      }
+    }
+
+    Map<String, dynamic> savedMessages = storage.readJsonObject(
+      StorageKeys.messages,
+    );
+    if (savedMessages.isNotEmpty) {
+      messagesByContactId.clear();
+      for (String contactId in savedMessages.keys) {
+        List<ChatMessage> thread = [];
+        Object? entries = savedMessages[contactId];
+        if (entries is List) {
+          for (Map<String, dynamic> json in jsonObjectList(entries)) {
+            thread.add(ChatMessage.fromJson(json, fallback));
+          }
+        }
+        messagesByContactId[contactId] = thread;
+      }
+    }
+
+    callRecords.clear();
+    List<dynamic> savedCalls = storage.readJsonArray(StorageKeys.callRecords);
+    for (Map<String, dynamic> json in jsonObjectList(savedCalls)) {
+      callRecords.add(CallRecord.fromJson(json, fallback));
+    }
+  }
+
+  /// Writes the contacts, the messages and the calls to the phone.
+  Future<void> save() async {
+    StorageService storage = StorageService.instance;
+
+    List<dynamic> contactMaps = [];
+    for (Contact contact in contacts) {
+      contactMaps.add(contact.toJson());
+    }
+    await storage.writeJsonArray(StorageKeys.contacts, contactMaps);
+
+    Map<String, dynamic> messageMap = {};
+    for (String contactId in messagesByContactId.keys) {
+      List<dynamic> thread = [];
+      for (ChatMessage message in messagesFor(contactId)) {
+        thread.add(message.toJson());
+      }
+      messageMap[contactId] = thread;
+    }
+    await storage.writeJsonObject(StorageKeys.messages, messageMap);
+
+    List<dynamic> callMaps = [];
+    for (CallRecord record in callRecords) {
+      callMaps.add(record.toJson());
+    }
+    await storage.writeJsonArray(StorageKeys.callRecords, callMaps);
+  }
 
   /// Returns the contact with this id, or null when the id is unknown.
   Contact? findContact(String contactId) {
@@ -49,6 +121,7 @@ class ChatStore {
   /// Adds one message to the end of a chat.
   void addMessage(String contactId, ChatMessage message) {
     messagesFor(contactId).add(message);
+    unawaited(save());
   }
 
   /// Returns the text of the newest message of a chat, or '' when the chat
@@ -80,6 +153,7 @@ class ChatStore {
   /// Adds a new contact to the end of the list.
   void addContact(Contact contact) {
     contacts.add(contact);
+    unawaited(save());
   }
 
   /// Tells whether a contact with this email already exists.
@@ -96,10 +170,11 @@ class ChatStore {
   /// Saves one finished call at the top of the call history.
   void addCallRecord(CallRecord record) {
     callRecords.insert(0, record);
+    unawaited(save());
   }
 
   /// Puts the contacts, the messages and the calls back to the sample data
-  /// they start with. The tests call this in setUp.
+  /// they start with, in memory only. The tests call this in setUp.
   void clearAll() {
     contacts.clear();
     for (Contact contact in buildSampleContacts()) {

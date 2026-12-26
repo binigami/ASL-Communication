@@ -1,16 +1,17 @@
 # ASL Coms — Development Progress Tracker
 
-**Current state:** Frontend complete and green. Zero real integrations.
-**Last audited:** 2026-12-26 against commit `c5a9fac`
+**Current state:** Frontend complete, Android configured, everything persists, polish done.
+**Last updated:** Phase 1 complete, 2026-12-26
 **Toolchain:** Flutter 3.47.5 stable · Dart 3.13.4
 
 | Gate | Result |
 | --- | --- |
-| `flutter analyze` | **No issues found!** (1.6s) — exit 0 |
-| `flutter test` | **All tests passed!** — 162 tests — exit 0 |
-| `lib/` | 73 Dart files · 12,187 lines |
-| `test/` | 13 test files + 1 helper · 3,809 lines |
-| Third-party packages | **0** |
+| `flutter analyze` | **No issues found!** — exit 0 |
+| `flutter test` | **All tests passed!** — 187 tests — exit 0 |
+| `flutter build apk --debug` | **✓ Built app-debug.apk** |
+| `lib/` | 79 Dart files · 13,362 lines |
+| `test/` | 14 test files + 1 helper · 4,389 lines |
+| Third-party packages | **1** — `shared_preferences` |
 
 ---
 
@@ -18,7 +19,7 @@
 
 - [x] **Phase 0** — Flutter project, Git, GitHub remote, `context.md` + `progress.md`
 - [x] **Phase 1 (Frontend)** — All 6 tabs + Profile, theme, 14 reusable widgets, 7 stores, 162 tests
-- [ ] **Phase 1 (Wiring)** — Android config + real `shared_preferences` persistence + UI/microinteraction polish
+- [x] **Phase 1 (Wiring)** — Android config + real `shared_preferences` persistence + UI/microinteraction polish
 - [ ] **Phase 2** — Live Camera + ASL TFLite (`flutter_litert`) + TTS/STT on Translate, Camera Practice, Find by Camera
 - [ ] **Phase 3** — Real environmental sound alerts (YAMNet `.tflite` + mic stream + vibration + torch + overlay)
 - [ ] **Phase 4** — Real-time backend (WebSockets for auth/contacts/chat + SOS `tel:`/`sms:` actions)
@@ -104,56 +105,101 @@ cancellation) · `sign_filter_test` · `word_suggester_test` · `test_helpers`.
 
 ---
 
+## ✅ DONE — Phase 1 Wiring
+
+### 1a. Android configuration
+
+- [x] `minSdk = 24` pinned in `android/app/build.gradle.kts` (replaces
+      `flutter.minSdkVersion`), required by `flutter_webrtc` and the TFLite runtime.
+- [x] `android:label="ASL Coms"` (was `asl_coms`).
+- [x] Five permissions declared: `CAMERA`, `RECORD_AUDIO`, `INTERNET`, `VIBRATE`,
+      `FLASHLIGHT` — plus camera / front-camera / microphone as
+      `<uses-feature android:required="false">` so a phone missing one can still install.
+- [x] `<queries>` entries for `DIAL` (`tel:`), `VIEW` (`sms:`) and `SENDTO` (`smsto:`),
+      which Android 11+ needs before Phase 4 can hand a number to the dialler.
+- [x] `flutter build apk --debug` succeeds, and the **merged manifest** confirms
+      `label="ASL Coms"`, `minSdkVersion="24"`, `targetSdkVersion="36"` and all five
+      permissions.
+- Deliberately deferred: `MODIFY_AUDIO_SETTINGS` and `ACCESS_NETWORK_STATE` wait for
+  Phase 5, so the app never asks for a permission it does not use.
+
+### 1b. Real `shared_preferences` persistence
+
+- [x] `shared_preferences: ^2.3.2` added (resolves to 2.5.6) — the first third-party
+      dependency in the project.
+- [x] `toJson` / `fromJson` on the six models that are actually persisted:
+      `UserProfile`, `Contact`, `ChatMessage`, `CallRecord`, `SoundEvent`, `QuizAttempt`.
+      `Sign` and `QuizQuestion` were **deliberately skipped** — `Sign` is static
+      catalogue data referenced by id, and a `QuizQuestion` is generated per quiz, so
+      serialising them would be dead code.
+- [x] `data/storage_service.dart` — the only file that imports `shared_preferences`.
+      Owns one instance, the `StorageKeys` list, and typed helpers. Safe to use before
+      `init()`: reads fall back, writes no-op.
+- [x] `data/app_storage.dart` — `loadAllStores()` / `saveAllStores()`.
+- [x] `data/json_read.dart` — defensive field readers, so a missing key or a field whose
+      type changed falls back instead of throwing.
+- [x] `main()` is now async: `ensureInitialized()` → `await loadAllStores()` → `runApp`,
+      so the first frame already shows the user's own data.
+- [x] All seven stores persist. Write-through rule: a mutator updates memory and starts
+      the save with `unawaited(save())`, which kept **every existing call site and all
+      162 original tests working unchanged**.
+- [x] `isListening` is deliberately never saved — the microphone must be restarted by
+      hand, so remembering "on" would be a lie.
+- [x] `clearAll()` now resets memory only; the user-facing resets
+      (`resetToDefaults`, `resetProgress`, `clearLog`, `signOut`) clear the phone too.
+      Learn → Progress → "Reset progress" was rewired to `resetProgress()` so the
+      numbers do not come back after a restart.
+- [x] A fresh install still opens on the sample storyboard: an unwritten key leaves
+      `ChatStore`'s four contacts and Sara's two messages in place.
+- [x] `test_helpers` gained `useMockStorage()`, `clearAllStoresInMemory()` and
+      `restartAppStores()`.
+- [x] **`test/persistence_test.dart` — 24 new save → restart → read-back tests**, including
+      the 50-entry log cap, damaged-JSON fallback, and writing before `init()`.
+
+### 1c. UI & microinteraction polish
+
+- [x] **Animations added**, all reading lengths and curves from the new
+      `lib/theme/app_motion.dart` (4 durations, 2 curves, the Hero-tag builder):
+      - `AnimatedContainer` + `AnimatedDefaultTextStyle` — `SignCard` selection,
+        `StatusBadge` pill and dot.
+      - `AnimatedSwitcher` — Translate prediction pill (fade + scale, keyed by letter),
+        SOS canvas swapping hint ↔ message.
+      - `AnimatedRotation` — the SOS 180° flip now turns instead of snapping.
+      - `TweenAnimationBuilder` — the three Progress figures counting up, and the
+        `SoundMeter` bars sliding between level lists via a custom `Tween<List<double>>`
+        (which is what will stop a live microphone stream making the bars jitter in Phase 3).
+      - `Hero` — the sign image flies from the Dictionary grid card to the detail page.
+      - Material 3 `ChoiceChip` already animates its own selection, so the filter chips
+        were left alone rather than wrapped in redundant animation.
+- [x] **Landing tab is Translate** (index 1, named `translateTabIndex`), matching Phase 0.
+      Two smoke tests updated.
+- [x] **Tabs keep their state** — built on first visit, then kept alive behind
+      `Offstage` + `TickerMode`. `Offstage` was chosen over `IndexedStack` because
+      `IndexedStack` keeps hidden pages laid out and painted at zero opacity *and* leaves
+      them visible to test finders. New test: "a tab keeps its state while another tab is open".
+- [x] **`Semantics` where it was actually missing** — `SoundMeter` (announces
+      quiet/soft/loud/very loud) and `SignPlaceholderImage` (one phrase, with
+      `excludeSemantics` over the decorative icon/letter/caption). The buttons already
+      had labels via `Text` and `IconButton` tooltips, so they needed nothing.
+- [x] **320×568 reachability fixed.** The Emergency button was moved out of the scrolling
+      column into a pinned bottom bar — an emergency control has to be one tap away at
+      every screen size and scroll position. The three ordinary mid-page controls are now
+      reached with `tester.ensureVisible()`. **Zero tap warnings remain.**
+- [x] **Haptics on confirmations** — `data/tap_feedback.dart` with `tapFeedback()` and
+      `confirmFeedback()`, wired into 8 sites: tab switches, accepting a letter, toggling
+      a favorite, saving a profile, saving a phrase (×2), sending a chat message, sharing
+      a sign card.
+- [x] Dark theme **not** added — Phase 0 specifies a single light palette.
+- [x] `flutter analyze` clean and `flutter test` green after every step.
+
+---
+
 ## ⏳ REMAINING PHASES
-
-### Phase 1 — Android Config + Real Persistence + Polish
-
-**1a. Android configuration**
-
-- [ ] `android/app/build.gradle.kts`: replace `minSdk = flutter.minSdkVersion` with
-      `minSdk = 24` (required by `flutter_webrtc` and the TFLite plugins).
-- [ ] `AndroidManifest.xml`: `android:label="asl_coms"` → `android:label="ASL Coms"`.
-- [ ] Add the permissions the later phases need — currently **not one is declared**:
-      `CAMERA`, `RECORD_AUDIO`, `INTERNET`, `VIBRATE`, `FLASHLIGHT`, plus `<queries>`
-      entries for the `tel:` and `sms:` intents.
-- [ ] Verify the app still builds and installs on a real Android device.
-
-**1b. Real `shared_preferences` persistence**
-
-- [ ] Add `shared_preferences` to `pubspec.yaml` (first third-party dependency).
-- [ ] Add `toJson` / `fromJson` to all 7 models — none have serialisation today.
-- [ ] Write a `StorageService` singleton wrapping one `SharedPreferences` instance.
-- [ ] Give each store `load()` / `save()`; make `main()` async with
-      `WidgetsFlutterBinding.ensureInitialized()` and await every `load()` before `runApp`.
-- [ ] Persist, per the key table in `context.md` §10.1: profile, auth, favorites,
-      saved phrases, quiz attempts + mistakes, alert settings + sound log, and
-      contacts/messages/call records (until Phase 4's server takes them over).
-- [ ] Keep `clearAll()` working so the 162 tests stay isolated; add
-      `SharedPreferences.setMockInitialValues({})` to `test_helpers`.
-- [ ] Add round-trip tests: save → restart → values survive.
-
-**1c. UI & microinteraction polish**
-
-- [ ] **Add the animations the design rules already promise** — the audit found *zero*
-      animated widgets in `lib/`. Introduce `AnimatedContainer` on selected chips and
-      cards, `AnimatedSwitcher` on the prediction and message canvases, `AnimatedOpacity`
-      on empty states, `Hero` on the dictionary-grid → detail transition, and
-      `TweenAnimationBuilder` on the progress figures.
-- [ ] Decide the landing tab: the app opens on **Dictionary (index 3)**, while the
-      planning notes called Translate the front page. Make code and docs agree.
-- [ ] Wrap the tab body in an `IndexedStack` so scroll offset and in-progress quiz state
-      survive a tab switch.
-- [ ] Add `Semantics` / `semanticLabel` to icon-only buttons, the sound meter, the SOS
-      badge and the sign placeholders — currently **zero** in an accessibility-first app.
-- [ ] Fix the two 320×568 reachability problems the `warnIfMissed` warnings expose:
-      "Flip 180°" and "Emergency" both sit below the fold on the smallest phone.
-- [ ] Add `HapticFeedback` to primary confirmations (currently only in `AlertOverlayScreen`).
-- [ ] Consider a dark theme — the app is light-only today.
-- [ ] Re-run `flutter analyze` and `flutter test`; both must stay green.
 
 ### Phase 2 — Live Camera + ASL TFLite + TTS/STT
 
 - [ ] Add `camera`, `flutter_litert`, `flutter_tts`, `speech_to_text`, `permission_handler`.
+      The manifest permissions they need (`CAMERA`, `RECORD_AUDIO`) are already declared.
 - [ ] Bundle the MobileNetV2 29-class `.tflite` + labels under `assets/models/` and add
       the `assets:` block — `pubspec.yaml` currently has none.
 - [ ] Build `CameraService` (lifecycle-aware front-camera preview + frame stream) and
@@ -191,12 +237,16 @@ cancellation) · `sign_filter_test` · `word_suggester_test` · `test_helpers`.
       `onChanged: null`) and blink the torch in step with the flash.
 - [ ] Remove the `'Preview'` tag and the "Microphone detection comes in a later version"
       caption once the feature is real.
-- [ ] Verify the 50-entry log cap and persistence from Phase 1 still hold.
+- [ ] Verify the 50-entry log cap and persistence from Phase 1 still hold (covered by
+      `test/persistence_test.dart`).
+- [ ] Feed the live amplitude stream into `SoundMeter`, which already eases between
+      level lists so a raw stream will not make the bars jitter.
 - [ ] Test against real smoke-alarm, doorbell and siren audio on a physical device.
 
 ### Phase 4 — Real-Time Backend (WebSockets) + SOS Actions
 
-- [ ] Add `web_socket_channel` and `url_launcher`.
+- [ ] Add `web_socket_channel` and `url_launcher`. `INTERNET` and the `tel:`/`sms:`
+      `<queries>` entries are already declared.
 - [ ] Stand up the WebSocket server (auth, contacts, presence, chat relay, and the
       signalling channel Phase 5 will reuse).
 - [ ] Build `SocketService`: one connection, reconnect with backoff, a stream per topic.
@@ -215,7 +265,8 @@ cancellation) · `sign_filter_test` · `word_suggester_test` · `test_helpers`.
 
 ### Phase 5 — Real WebRTC Voice & Video Calls with Live Subtitles
 
-- [ ] Add `flutter_webrtc` (this is what forces `minSdk 24`).
+- [ ] Add `flutter_webrtc` (this is what forced `minSdk 24`, already pinned), and add
+      `MODIFY_AUDIO_SETTINGS` + `ACCESS_NETWORK_STATE` to the manifest.
 - [ ] Build `CallService`: peer connection, local/remote media streams, and
       offer/answer/ICE signalling over the Phase 4 socket.
 - [ ] Replace the mocked video area with real local and remote renderers; make mute,
@@ -264,4 +315,27 @@ cancellation) · `sign_filter_test` · `word_suggester_test` · `test_helpers`.
   `StatefulWidget` + `setState()` + singleton stores with **no** state-management
   package; **no** persistence (all 7 stores memory-only); **no** third-party
   dependencies; `minSdk` unpinned, app label `asl_coms`, and **zero** Android
-  permissions declared.
+  permissions declared. Commit `32d302e`.
+- **Phase 1 Wiring (2026-12-26)** — Android configured (`minSdk 24`, `ASL Coms`,
+  5 permissions, `tel:`/`sms:` queries, debug APK builds and merged manifest verified);
+  `shared_preferences` persistence across all 7 stores with 6 models serialised and a
+  defensive storage layer; UI polish (Translate landing tab, state-preserving tabs,
+  6 kinds of built-in animation behind `AppMotion` tokens, semantics on the two
+  canvas-drawn widgets, pinned Emergency button, haptics on 8 confirmations).
+  6 new files, 31 modified. `flutter analyze` clean, `flutter test` 187/187 green,
+  zero tap warnings. State management is unchanged: still plain `StatefulWidget` +
+  `setState()` + singleton stores, with no state-management package.
+
+---
+
+## Notes for the next phase
+
+- The write-through store rule (`unawaited(save())` inside mutators) is what let
+  persistence land without touching a single screen call site. Keep it: a new store
+  only needs `load()`, `save()`, and the `unawaited(save())` line in each mutator, plus
+  one entry in `app_storage.dart`.
+- `StorageService` is safe to use before `init()` on purpose. That is load-bearing for
+  the widget tests — do not "fix" it by throwing when storage is closed.
+- Tabs are kept alive behind `Offstage`. If a future tab root owns a `Timer`, cancel it
+  when the tab goes offstage, or it will keep firing while hidden. None of the six
+  current tab roots own one; the four screens that do are all pushed routes.

@@ -1,6 +1,9 @@
 // The plain data class for one person in the Connect tab.
-// A contact is sample data in this build: there is no server yet, so the
-// four contacts and any contact the user adds live in memory only.
+// There is no server yet, so the four sample contacts and any contact the
+// user adds are kept in shared_preferences by ChatStore. The real list
+// arrives with the WebSocket server in a later phase.
+
+import 'package:final_project/data/json_read.dart';
 
 /// One person the user can chat with or call.
 class Contact {
@@ -33,5 +36,27 @@ class Contact {
       return '?';
     }
     return name[0].toUpperCase();
+  }
+
+  /// Turns the contact into the map that gets saved.
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'name': name,
+      'email': email,
+      'hearingStatus': hearingStatus,
+      'statusLine': statusLine,
+    };
+  }
+
+  /// Rebuilds a contact from a saved map.
+  factory Contact.fromJson(Map<String, dynamic> json) {
+    return Contact(
+      id: jsonString(json, 'id', ''),
+      name: jsonString(json, 'name', ''),
+      email: jsonString(json, 'email', ''),
+      hearingStatus: jsonString(json, 'hearingStatus', 'Deaf'),
+      statusLine: jsonString(json, 'statusLine', ''),
+    );
   }
 }

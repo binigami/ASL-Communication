@@ -12,6 +12,7 @@ import 'package:final_project/screens/dictionary/compare_screen.dart';
 import 'package:final_project/screens/dictionary/find_by_camera_screen.dart';
 import 'package:final_project/screens/dictionary/sign_detail_screen.dart';
 import 'package:final_project/theme/app_colors.dart';
+import 'package:final_project/theme/app_motion.dart';
 import 'package:final_project/widgets/asl_header.dart';
 import 'package:final_project/widgets/outlined_action_button.dart';
 import 'package:final_project/widgets/sign_card.dart';
@@ -306,6 +307,7 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
           label: sign.label,
           isSelected: sign.id == _selectedSignId,
           onTap: () => _openSignDetail(sign),
+          heroTag: AppMotion.signHeroTag(sign.id),
         );
       },
     );

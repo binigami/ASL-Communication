@@ -1,9 +1,17 @@
 // The one shared copy of the Alerts settings and the sound log.
 // The Alerts page writes the switches, the sliders and the log here, and
 // the flashing alert screen reads the flash speed and the vibration
-// strength from it. Everything lives in memory only.
+// strength from it. The settings and the log are kept on the phone, so the
+// sounds the user chose to watch are still chosen after a restart.
+//
+// isListening is deliberately not saved: the microphone has to be started
+// again by hand after a restart, so remembering "on" would be a lie.
 
+import 'dart:async';
+
+import 'package:final_project/data/json_read.dart';
 import 'package:final_project/data/sound_categories.dart';
+import 'package:final_project/data/storage_service.dart';
 import 'package:final_project/models/sound_event.dart';
 
 /// How many log entries we keep.
@@ -42,6 +50,63 @@ class AlertStore {
     return values;
   }
 
+  /// Reads the saved settings and the saved log back.
+  Future<void> load() async {
+    StorageService storage = StorageService.instance;
+
+    Map<String, dynamic> settings = storage.readJsonObject(
+      StorageKeys.alertSettings,
+    );
+    if (settings.isNotEmpty) {
+      vibrationStrength = jsonDouble(settings, 'vibrationStrength', 0.5);
+      flashSpeed = jsonDouble(settings, 'flashSpeed', 0.5);
+      screenFlashOn = jsonBool(settings, 'screenFlashOn', true);
+      // A category that is missing from the save, because it was added to
+      // the app later, keeps its default of switched on.
+      Object? saved = settings['enabledCategories'];
+      if (saved is Map<String, dynamic>) {
+        for (SoundCategory category in soundCategories) {
+          Object? isEnabled = saved[category.id];
+          if (isEnabled is bool) {
+            enabledCategories[category.id] = isEnabled;
+          }
+        }
+      }
+    }
+
+    recentEvents.clear();
+    DateTime fallback = DateTime.now();
+    List<dynamic> savedLog = storage.readJsonArray(StorageKeys.soundLog);
+    for (Map<String, dynamic> json in jsonObjectList(savedLog)) {
+      recentEvents.add(SoundEvent.fromJson(json, fallback));
+    }
+    while (recentEvents.length > maximumLoggedEvents) {
+      recentEvents.removeLast();
+    }
+  }
+
+  /// Writes the settings and the log to the phone.
+  Future<void> save() async {
+    StorageService storage = StorageService.instance;
+
+    Map<String, dynamic> categoryMap = {};
+    for (String categoryId in enabledCategories.keys) {
+      categoryMap[categoryId] = isCategoryEnabled(categoryId);
+    }
+    await storage.writeJsonObject(StorageKeys.alertSettings, {
+      'vibrationStrength': vibrationStrength,
+      'flashSpeed': flashSpeed,
+      'screenFlashOn': screenFlashOn,
+      'enabledCategories': categoryMap,
+    });
+
+    List<dynamic> eventMaps = [];
+    for (SoundEvent event in recentEvents) {
+      eventMaps.add(event.toJson());
+    }
+    await storage.writeJsonArray(StorageKeys.soundLog, eventMaps);
+  }
+
   /// Tells whether this category is switched on.
   bool isCategoryEnabled(String categoryId) {
     bool? isEnabled = enabledCategories[categoryId];
@@ -54,6 +119,25 @@ class AlertStore {
   /// Switches one category on or off.
   void setCategoryEnabled(String categoryId, bool isEnabled) {
     enabledCategories[categoryId] = isEnabled;
+    unawaited(save());
+  }
+
+  /// Keeps the vibration strength the slider was moved to.
+  void setVibrationStrength(double strength) {
+    vibrationStrength = strength;
+    unawaited(save());
+  }
+
+  /// Keeps the flash speed the slider was moved to.
+  void setFlashSpeed(double speed) {
+    flashSpeed = speed;
+    unawaited(save());
+  }
+
+  /// Switches the screen flash on or off.
+  void setScreenFlashOn(bool isOn) {
+    screenFlashOn = isOn;
+    unawaited(save());
   }
 
   /// Adds one alert to the top of the log and drops the oldest entries,
@@ -63,15 +147,18 @@ class AlertStore {
     while (recentEvents.length > maximumLoggedEvents) {
       recentEvents.removeLast();
     }
+    unawaited(save());
   }
 
   /// Empties the log, which the Clear log button does.
   void clearLog() {
     recentEvents.clear();
+    unawaited(StorageService.instance.remove(StorageKeys.soundLog));
   }
 
-  /// Puts every setting back to its start value and empties the log. The
-  /// tests call this in setUp so one test cannot affect the next one.
+  /// Puts every setting back to its start value and empties the log, in
+  /// memory only. The tests call this in setUp so one test cannot affect
+  /// the next one.
   void clearAll() {
     isListening = false;
     vibrationStrength = 0.5;

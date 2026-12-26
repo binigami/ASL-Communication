@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:final_project/data/chat_store.dart';
 import 'package:final_project/data/phrase_store.dart';
 import 'package:final_project/data/sign_data.dart';
+import 'package:final_project/data/tap_feedback.dart';
 import 'package:final_project/models/chat_message.dart';
 import 'package:final_project/models/contact.dart';
 import 'package:final_project/models/sign.dart';
@@ -69,6 +70,7 @@ class _ChatScreenState extends State<ChatScreen> {
         replyToText: _replyToText,
       ),
     );
+    confirmFeedback();
     _composerController.clear();
     setState(() {
       _replyToText = '';

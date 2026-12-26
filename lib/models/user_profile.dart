@@ -1,7 +1,9 @@
 // The plain data class for the user's profile, plus the default values
 // and the option lists used by the dropdowns on the Profile page.
-// Nothing is saved to disk in this build, so the defaults come back
-// every time the app is restarted.
+// toJson and fromJson let ProfileStore keep the profile in
+// shared_preferences, so the values survive a restart.
+
+import 'package:final_project/data/json_read.dart';
 
 /// The badge sentence shown to hearing people on the SOS page.
 const String defaultBadgeText =
@@ -57,6 +59,52 @@ class UserProfile {
 
   /// Shows extra model details on the camera screens of a later version.
   final bool developerMode;
+
+  /// Turns the profile into the map that gets saved.
+  Map<String, dynamic> toJson() {
+    return {
+      'name': name,
+      'hearingStatus': hearingStatus,
+      'badgeText': badgeText,
+      'emergencyContactName': emergencyContactName,
+      'emergencyContactPhone': emergencyContactPhone,
+      'speechLanguage': speechLanguage,
+      'speechRate': speechRate,
+      'developerMode': developerMode,
+    };
+  }
+
+  /// Rebuilds a profile from a saved map. Anything missing falls back to the
+  /// value a new user starts with, so an older save still opens.
+  factory UserProfile.fromJson(Map<String, dynamic> json) {
+    UserProfile defaults = buildDefaultProfile();
+    return UserProfile(
+      name: jsonString(json, 'name', defaults.name),
+      hearingStatus: jsonString(
+        json,
+        'hearingStatus',
+        defaults.hearingStatus,
+      ),
+      badgeText: jsonString(json, 'badgeText', defaults.badgeText),
+      emergencyContactName: jsonString(
+        json,
+        'emergencyContactName',
+        defaults.emergencyContactName,
+      ),
+      emergencyContactPhone: jsonString(
+        json,
+        'emergencyContactPhone',
+        defaults.emergencyContactPhone,
+      ),
+      speechLanguage: jsonString(
+        json,
+        'speechLanguage',
+        defaults.speechLanguage,
+      ),
+      speechRate: jsonDouble(json, 'speechRate', defaults.speechRate),
+      developerMode: jsonBool(json, 'developerMode', defaults.developerMode),
+    );
+  }
 }
 
 /// Returns a fresh profile with the values a new user starts with.

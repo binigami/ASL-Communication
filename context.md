@@ -1,7 +1,8 @@
 # ASL Coms — Project Context (Source of Truth)
 
-> Audited against the working tree on 2026-12-26. Every number, path and
-> setting below was read from the repository, not from memory.
+> Audited against the working tree on 2026-12-26, then updated at the end of
+> Phase 1. Every number, path and setting below was read from the repository,
+> not from memory.
 
 ---
 
@@ -38,29 +39,29 @@
 | DevTools | 2.60.0 |
 | `pubspec.yaml` SDK constraint | `sdk: ^3.13.4` |
 | Flutter SDK constraint | *not declared* (only the Dart `sdk:` bound exists) |
-| `flutter analyze` | **No issues found!** (ran in 1.6s) — exit code 0 |
-| `flutter test` | **All tests passed!** — 162 tests, exit code 0 |
+| `flutter analyze` | **No issues found!** — exit code 0 |
+| `flutter test` | **All tests passed!** — 187 tests, exit code 0 |
+| `flutter build apk --debug` | **✓ Built build/app/outputs/flutter-apk/app-debug.apk** |
 | Lints | `package:flutter_lints/flutter.yaml`, no rule overrides |
 | Analyzer excludes | `build/`, `android/`, `ios/`, `web/`, `windows/`, `macos/`, `linux/` |
 
-`flutter test` prints non-fatal `warnIfMissed` warnings from `test/layout_test.dart`
-on the 320×568 size (taps on "Flip 180°" and "Emergency" resolve off-screen). The
-suite still passes; the warnings are a signal those two controls sit below the fold
-on the smallest supported phone.
+The suite runs clean: the `warnIfMissed` tap warnings that used to come out of
+`test/layout_test.dart` on the 320×568 size are gone — the Emergency button was moved
+out of the scrolling area, and the three ordinary mid-page controls are now reached
+with `tester.ensureVisible()` the way a real user reaches them.
 
 ### Code size
 
 | Area | Files | Lines |
 | --- | --- | --- |
-| `lib/` | 73 Dart files | 12,187 |
-| `test/` | 13 test files + 1 helper | 3,809 |
+| `lib/` | 79 Dart files | 13,362 |
+| `test/` | 14 test files + 1 helper | 4,389 |
 
 ---
 
 ## 3. Dependencies — Current Reality
 
-`pubspec.yaml` declares **zero third-party packages**. This is deliberate for the
-frontend phase and is the single biggest gap between this build and the target.
+One third-party package, added in Phase 1:
 
 ```yaml
 name: final_project
@@ -74,6 +75,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  shared_preferences: ^2.3.2   # resolves to 2.5.6
 
 dev_dependencies:
   flutter_test:
@@ -86,10 +88,10 @@ flutter:
 
 Notes:
 
-- There is **no `assets:` section**. No image, model, or font file is bundled.
-- `shared_preferences`, `camera`, `flutter_litert`, `flutter_tts`, `speech_to_text`,
-  `web_socket_channel`, `flutter_webrtc`, `url_launcher`, `vibration` and any torch
-  plugin are **all absent**.
+- There is still **no `assets:` section**. No image, model, or font file is bundled;
+  the TFLite models and their label files arrive in Phases 2 and 3.
+- `camera`, `flutter_litert`, `flutter_tts`, `speech_to_text`, `web_socket_channel`,
+  `flutter_webrtc`, `url_launcher`, `vibration` and any torch plugin are **still absent**.
 
 ---
 
@@ -97,26 +99,40 @@ Notes:
 
 ### `android/app/build.gradle.kts`
 
-| Setting | Current value | Target |
+| Setting | Value | Note |
 | --- | --- | --- |
-| `namespace` | `com.group18.asl_coms` | unchanged |
-| `applicationId` | `com.group18.asl_coms` | unchanged |
-| `compileSdk` | `flutter.compileSdkVersion` | unchanged |
-| `minSdk` | `flutter.minSdkVersion` *(inherited default — **not pinned**)* | **`24`** |
-| `targetSdk` | `flutter.targetSdkVersion` | unchanged |
+| `namespace` | `com.group18.asl_coms` | |
+| `applicationId` | `com.group18.asl_coms` | |
+| `compileSdk` | `flutter.compileSdkVersion` | merges to 36 |
+| `minSdk` | **`24`** (pinned in Phase 1) | required by `flutter_webrtc` and the TFLite runtime |
+| `targetSdk` | `flutter.targetSdkVersion` | merges to 36 |
 | `ndkVersion` | `flutter.ndkVersion` | pin once TFLite lands |
-| Java / Kotlin JVM target | 17 / `JVM_17` | unchanged |
-| `release` signing | signs with the **debug** keys (`TODO` still in file) | real keystore before submission |
+| Java / Kotlin JVM target | 17 / `JVM_17` | |
+| `release` signing | signs with the **debug** keys (`TODO` still in file) | real keystore before submission (Phase 6) |
 
 ### `android/app/src/main/AndroidManifest.xml`
 
-- `android:label="asl_coms"` — **wrong user-facing name**; must become `ASL Coms`.
+- `android:label="ASL Coms"` — corrected in Phase 1 (was `asl_coms`).
 - `android:icon="@mipmap/ic_launcher"` — stock Flutter launcher icon.
 - `MainActivity` uses `singleTop`, `LaunchTheme`, `adjustResize` — stock Flutter.
-- A `<queries>` block for `android.intent.action.PROCESS_TEXT` — stock Flutter.
-- **Permissions declared: none.** There is not a single `<uses-permission>` element.
-  The feature work ahead needs `CAMERA`, `RECORD_AUDIO`, `INTERNET`, `VIBRATE`,
-  `FLASHLIGHT`, plus `<queries>` entries for the `tel:` and `sms:` intents.
+- **Permissions declared** (Phase 1): `CAMERA`, `RECORD_AUDIO`, `INTERNET`, `VIBRATE`,
+  `FLASHLIGHT`. Camera, front camera and microphone are declared as
+  `<uses-feature android:required="false">`, so a phone missing one can still install
+  the app and use the other tabs.
+- **`<queries>`**: the stock `PROCESS_TEXT` entry plus `DIAL` (`tel:`), `VIEW` (`sms:`)
+  and `SENDTO` (`smsto:`), which Android 11 and newer need before the SOS page can hand
+  a number to the dialler or the messaging app in Phase 4.
+- Phase 5 will additionally need `MODIFY_AUDIO_SETTINGS` and `ACCESS_NETWORK_STATE`
+  for `flutter_webrtc`. They are deliberately **not** declared yet, so the app never
+  asks for a permission it does not use.
+
+### Verified in the merged manifest
+
+`flutter build apk --debug` succeeds, and
+`build/app/intermediates/merged_manifests/debug/.../AndroidManifest.xml` confirms:
+`android:label="ASL Coms"`, `android:minSdkVersion="24"`, `android:targetSdkVersion="36"`,
+and all five permissions. (`DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` also appears —
+AndroidX adds that one itself.)
 
 ---
 
@@ -133,18 +149,22 @@ ASL-Communication/
 │   └── Group18_ASM1.pdf        ← untracked at audit time
 ├── android/  ios/  web/  linux/  macos/  windows/
 ├── lib/
-│   ├── main.dart                       (11)   runApp(const AslComsApp())
+│   ├── main.dart                       (18)   loads storage, then runApp
 │   ├── app.dart                        (22)   MaterialApp → HomeShell
 │   │
-│   ├── data/                           18 files — stores + static content + helpers
-│   │   ├── alert_store.dart            (119)  singleton store
-│   │   ├── auth_store.dart             (41)   singleton store
-│   │   ├── chat_store.dart             (176)  singleton store + sample data
-│   │   ├── favorites_store.dart        (35)   singleton store
-│   │   ├── phrase_store.dart           (44)   singleton store
-│   │   ├── profile_store.dart          (33)   singleton store
-│   │   ├── progress_store.dart         (118)  singleton store + QuizAttempt
+│   ├── data/                           22 files — stores + storage + content
+│   │   ├── storage_service.dart        (191)  the only shared_preferences caller
+│   │   ├── app_storage.dart            (45)   loadAllStores() / saveAllStores()
+│   │   ├── json_read.dart              (83)   defensive JSON field readers
+│   │   ├── alert_store.dart            (206)  singleton store, persisted
+│   │   ├── auth_store.dart             (74)   singleton store, persisted
+│   │   ├── chat_store.dart             (251)  singleton store, persisted
+│   │   ├── favorites_store.dart        (64)   singleton store, persisted
+│   │   ├── phrase_store.dart           (73)   singleton store, persisted
+│   │   ├── profile_store.dart          (63)   singleton store, persisted
+│   │   ├── progress_store.dart         (197)  singleton store + QuizAttempt
 │   │   ├── tab_navigator.dart          (15)   singleton callback holder
+│   │   ├── tap_feedback.dart           (24)   the two confirmation buzzes
 │   │   ├── phrase_data.dart            (114)  SOS quick phrases, 6 categories
 │   │   ├── quick_help_data.dart        (65)   per-page help text, 7 page keys
 │   │   ├── quiz_builder.dart           (157)  builds quiz questions
@@ -207,6 +227,7 @@ ASL-Communication/
 │   │
 │   ├── theme/
 │   │   ├── app_colors.dart             (60)   16 named colors
+│   │   ├── app_motion.dart             (44)   4 durations, 2 curves, Hero tags
 │   │   └── app_theme.dart              (72)   the one light ThemeData
 │   │
 │   └── widgets/                        14 reusable presentation widgets
@@ -225,12 +246,13 @@ ASL-Communication/
 │       ├── status_badge.dart           (56)
 │       └── tag_pill.dart               (42)
 │
-└── test/                               13 test files + test_helpers.dart
-    ├── app_smoke_test.dart             (319)
-    ├── layout_test.dart                (436)  3 phone sizes × parameterised cases
+└── test/                               14 test files + test_helpers.dart
+    ├── app_smoke_test.dart             (349)
+    ├── layout_test.dart                (450)  3 phone sizes × parameterised cases
     ├── connect_screen_test.dart        (481)
     ├── learn_screen_test.dart          (548)
-    ├── sos_screen_test.dart            (418)
+    ├── persistence_test.dart           (485)  24 save → restart → read-back tests
+    ├── sos_screen_test.dart            (430)
     ├── live_translator_screen_test.dart (372)
     ├── sound_alerts_screen_test.dart   (339)
     ├── call_screen_test.dart           (239)
@@ -239,7 +261,7 @@ ASL-Communication/
     ├── disposal_test.dart              (120)  Timer-cancellation guards
     ├── sign_filter_test.dart           (93)
     ├── word_suggester_test.dart        (55)
-    └── test_helpers.dart               (56)   clearAllStores(), contactOf()
+    └── test_helpers.dart               (95)   store resets + mock storage
 ```
 
 ---
@@ -248,8 +270,10 @@ ASL-Communication/
 
 ### Entry path
 
-`main()` → `AslComsApp` (`MaterialApp`, `title: 'ASL Coms'`,
-`debugShowCheckedModeBanner: false`, `AppTheme.buildLightTheme()`) → `HomeShell`.
+`main()` is `async`. It calls `WidgetsFlutterBinding.ensureInitialized()`, awaits
+`loadAllStores()` so the saved data is in memory before the first frame, then runs
+`AslComsApp` (`MaterialApp`, `title: 'ASL Coms'`, `debugShowCheckedModeBanner: false`,
+`AppTheme.buildLightTheme()`) → `HomeShell`.
 
 ### Navigation
 
@@ -257,16 +281,22 @@ ASL-Communication/
   Material 3 `NavigationBar` with `labelBehavior: alwaysShow`.
 - Tab order and indices: **0 Connect · 1 Translate · 2 Learn · 3 Dictionary ·
   4 SOS · 5 Alerts**.
-- **The app currently opens on index `3` (Dictionary).** Earlier planning notes called
-  Translate the front page; the code does not. One of the two has to change — this is
-  tracked in `progress.md` Phase 1.
+- **The app opens on index `1`, Translate**, named by the constant `translateTabIndex`.
+  This matches the Phase 0 plan, which called Translate the front page.
 - The SOS destination keeps `AppColors.danger` for both `icon` and `selectedIcon`, so
   it stays red in every state and is findable under stress.
-- `_buildCurrentPage()` returns a **freshly constructed** page per tab — there is no
-  `IndexedStack`, so switching tabs discards scroll offset and in-progress tab state.
+- **Tabs keep their state.** A tab is built the first time it is opened (tracked in
+  `_visitedIndexes`) and then kept alive inside `Offstage` + `TickerMode`, so coming
+  back to it finds the scroll offset and any half-finished quiz exactly as they were.
+  `Offstage` is used rather than `IndexedStack` on purpose: `IndexedStack` wraps hidden
+  children in `Visibility.maintain`, which keeps every hidden page laid out and painted
+  at zero opacity — and would also make hidden pages visible to widget-test finders.
+  An offstage page costs nothing until it is shown again.
+  `test/app_smoke_test.dart` proves this with "a tab keeps its state while another tab
+  is open".
 - **Profile is not a tab.** `ProfileScreen` is pushed from exactly two places:
-  `widgets/asl_header.dart:92` (the avatar button present on every page header) and
-  `screens/sos/emergency_sheet.dart:54` ("Open Profile" when no emergency contact is set).
+  `widgets/asl_header.dart` (the avatar button present on every page header) and
+  `screens/sos/emergency_sheet.dart` ("Open Profile" when no emergency contact is set).
 - Cross-tab jumps go through `TabNavigator.instance.goToTab`, a nullable callback that
   `HomeShell` installs in `initState()` and **clears in `dispose()`** so a dead `State`
   is never retained.
@@ -285,26 +315,61 @@ ASL-Communication/
 
 ### The seven stores
 
-| Store | Holds | Reset by `clearAll()` to |
+| Store | Holds | Storage key(s) |
 | --- | --- | --- |
-| `AuthStore` | `isSignedIn`, `email`, `name` | signed out, empty strings |
-| `ProfileStore` | `currentProfile` (`UserProfile`) | `buildDefaultProfile()` |
-| `ChatStore` | `contacts`, `messagesByContactId`, `callRecords` | the 4 sample contacts + sample messages |
-| `FavoritesStore` | `favoriteSignIds` | empty |
-| `PhraseStore` | `savedPhrases` | empty |
-| `ProgressStore` | `attempts`, `mistakesBySignId` | empty |
-| `AlertStore` | `isListening`, `enabledCategories`, `vibrationStrength`, `flashSpeed`, `screenFlashOn`, `recentEvents` (capped at `maximumLoggedEvents = 50`) | all categories on, sliders 0.5, flash on, empty log |
+| `AuthStore` | `isSignedIn`, `email`, `name` | `auth` |
+| `ProfileStore` | `currentProfile` (`UserProfile`) | `profile` |
+| `ChatStore` | `contacts`, `messagesByContactId`, `callRecords` | `contacts`, `messages`, `call_records` |
+| `FavoritesStore` | `favoriteSignIds` | `favorites` |
+| `PhraseStore` | `savedPhrases` | `saved_phrases` |
+| `ProgressStore` | `attempts`, `mistakesBySignId` | `quiz_attempts`, `sign_mistakes` |
+| `AlertStore` | `isListening`, `enabledCategories`, `vibrationStrength`, `flashSpeed`, `screenFlashOn`, `recentEvents` (capped at `maximumLoggedEvents = 50`) | `alert_settings`, `sound_log` |
 
-**Not one of these writes to disk.** Every store is memory-only, so profile, favorites,
-saved phrases, quiz progress, chat history, sign-in state and the sound log all return
-to their defaults on every cold start. This is the whole of Phase 1's persistence work.
+**Every store now persists** (Phase 1). The rule each one follows: a method that
+changes something updates memory straight away and starts the write with
+`unawaited(save())`, so no screen ever has to await a store and every existing call
+site kept working unchanged. `load()` and `save()` are the only async methods.
+
+Deliberate exceptions:
+
+- **`isListening` is never saved.** The microphone has to be started again by hand
+  after a restart, so remembering "on" would be a lie.
+- **`clearAll()` empties a store in memory only** and does not touch the phone. The
+  tests call it in `setUp`. The user-facing resets are separate and do clear the
+  phone: `ProfileStore.resetToDefaults()`, `ProgressStore.resetProgress()` (behind
+  Learn → Progress → "Reset progress"), `AlertStore.clearLog()` and `AuthStore.signOut()`.
+- **`ChatStore` keeps the sample storyboard on a fresh install.** A storage key that
+  was never written leaves the four sample contacts and Sara's two opening messages in
+  place, so a brand new install still opens on the storyboard we designed.
 
 ### Models
 
-Seven immutable `const`-constructible data classes with no serialisation —
-`Sign`, `Contact`, `ChatMessage` (types `messageTypeText`, `messageTypeAslCard`,
-`messageTypeCallSummary`), `CallRecord`, `QuizQuestion`, `SoundEvent`, `UserProfile`.
-`toJson`/`fromJson` do not exist yet and are a Phase 1 prerequisite for persistence.
+Seven immutable `const`-constructible data classes — `Sign`, `Contact`, `ChatMessage`
+(types `messageTypeText`, `messageTypeAslCard`, `messageTypeCallSummary`), `CallRecord`,
+`QuizQuestion`, `SoundEvent`, `UserProfile`, plus `QuizAttempt` in `progress_store.dart`.
+
+**Six of them carry `toJson` / `fromJson`**: `UserProfile`, `Contact`, `ChatMessage`,
+`CallRecord`, `SoundEvent` and `QuizAttempt`. `Sign` and `QuizQuestion` deliberately do
+**not** — `Sign` is static catalogue data that the stores reference by id (favorites and
+mistakes save sign ids, not signs), and a `QuizQuestion` is generated fresh for each
+quiz. Adding serialisation to those two would be dead code.
+
+Times are stored as `millisecondsSinceEpoch`, which round-trips exactly. Every
+`fromJson` reads through `data/json_read.dart`, so a missing key or a field whose type
+changed falls back to a default instead of throwing — a half-written or outdated save
+can never stop the app from opening. `test/persistence_test.dart` covers that directly
+with "damaged saved text falls back to the defaults".
+
+### Storage layer
+
+`data/storage_service.dart` is **the only file that imports `shared_preferences`**. It
+owns one `SharedPreferences` instance, the full list of keys as `StorageKeys` constants,
+and typed read/write helpers for text, string lists, JSON objects and JSON arrays.
+
+It is deliberately safe to use before `init()`: reading returns the fallback and writing
+does nothing. That is what lets the ~160 pre-existing widget tests keep running without
+setting up storage, while `test_helpers.useMockStorage()` opens an in-memory
+`SharedPreferences` for the tests that do check saving.
 
 ### Static content catalogues
 
@@ -353,7 +418,22 @@ All sixteen live in `lib/theme/app_colors.dart`. No screen writes a raw hex valu
 `scaffoldBackgroundColor: background`, a `NavigationBarThemeData`
 (`height: 72`, `elevation: 2`, `indicatorColor: primaryLight`) and a shared
 `InputDecorationTheme` with 12px rounded borders. **There is no dark theme and no
-`ThemeMode` wiring** — the app is light-only.
+`ThemeMode` wiring** — the app is light-only, as Phase 0 specified.
+
+### Motion tokens
+
+`lib/theme/app_motion.dart` does for animation what `app_colors.dart` does for colour:
+no screen writes a raw `Duration`.
+
+| Token | Value | Used for |
+| --- | --- | --- |
+| `AppMotion.fast` | 150 ms | a chip or card changing colour under the finger |
+| `AppMotion.normal` | 220 ms | a card growing, a badge changing, text swapping |
+| `AppMotion.slow` | 320 ms | a whole panel appearing; the SOS 180° turn |
+| `AppMotion.counter` | 650 ms | a number counting up on the Progress tab |
+| `AppMotion.enter` | `Curves.easeOut` | something arriving on screen |
+| `AppMotion.move` | `Curves.easeInOut` | a value moving between two states |
+| `AppMotion.signHeroTag(id)` | `'sign-image-<id>'` | pairs a Dictionary grid card with its detail page |
 
 ---
 
@@ -380,11 +460,33 @@ These are the standing rules for every file in `lib/`:
    or a snackbar — never a fake-but-convincing result. The Alerts meter holds a flat
    `restingSoundLevels` of 0.05 rather than animating a fake waveform, precisely so it
    does not pretend to hear anything.
-8. **Built-in Flutter animations for microinteractions** — `AnimatedContainer`,
-   `AnimatedSwitcher`, `AnimatedOpacity`, `TweenAnimationBuilder`, `Hero`. This rule is
-   **aspirational, not yet implemented**: an audit of `lib/` found *zero* animated
-   widgets and only two `Curves.easeOut` references, both in `lesson_screen.dart`'s
-   `PageController`. Closing this gap is Phase 1 polish work.
+8. **Built-in Flutter animations for microinteractions**, with every length and curve
+   read from `AppMotion`. No animation package is used. As of Phase 1 this rule is
+   **implemented**:
+   - `AnimatedContainer` + `AnimatedDefaultTextStyle` — `SignCard` easing between white
+     and dark teal; `StatusBadge` pill and dot easing to a new colour.
+   - `AnimatedSwitcher` — the Translate prediction pill (fade + scale, keyed by letter)
+     and the SOS canvas swapping between its hint and a real message.
+   - `AnimatedRotation` — the SOS 180° flip, so the stranger being handed the phone can
+     see the text turn towards them.
+   - `TweenAnimationBuilder` — the three Progress-tab figures counting up from zero, and
+     the `SoundMeter` bars sliding between level lists via a custom `Tween<List<double>>`.
+   - `Hero` — the sign image flying from the Dictionary grid card to the detail page,
+     paired by `AppMotion.signHeroTag(sign.id)`.
+   - Material 3 `ChoiceChip` already animates its own selection, so the Dictionary and
+     SOS filter chips were left alone rather than wrapped in redundant animation.
+9. **Confirmations are felt, not just seen.** `data/tap_feedback.dart` exposes
+   `tapFeedback()` (`selectionClick`, for choosing a tab, a letter, a favorite) and
+   `confirmFeedback()` (`lightImpact`, for a saved profile, a kept phrase, a sent
+   message). A deaf user does not hear the click a hearing user gets from their phone,
+   so touch is the channel that confirms the tap landed. Wired into 8 call sites.
+10. **Anything drawn on a canvas gets a `Semantics` label.** Flutter derives semantics
+   from `Text` and `IconButton` tooltips automatically, which already covers the
+   buttons, so the only widgets that needed explicit labels are the two with no text of
+   their own: `SoundMeter` (announces "quiet / soft / loud / very loud") and
+   `SignPlaceholderImage` (announces "Sign for A, picture coming soon" as one phrase and
+   `excludeSemantics` on the decorative icon, letter and caption inside, which would
+   otherwise be read as three separate pieces of noise).
 
 ---
 
@@ -396,9 +498,9 @@ These are the standing rules for every file in `lib/`:
 | 1 | **Translate** | Letter strip, prediction card, word suggestions, situation phrases, message canvas, share-to-chat, large-text view | Camera frame is a "Camera preview coming soon" placeholder. Speak, flip-camera and reply-mic all show "coming soon". Word suggestions and message assembly are **fully real**. |
 | 2 | **Learn** | Lessons tab, `PageView` lesson walkthrough, quiz tab, result screen, progress tab, camera practice | Quizzes, scoring, mistake tracking and weakest-sign ranking are **fully real**. Camera practice is a placeholder view. |
 | 3 | **Dictionary** | 3-column grid, search + category + hands filters, favorites chip, detail page with replay, side-by-side compare | Search, filtering, favorites and compare are **fully real**. All 46 signs share `placeholderNotes` ("Handshape notes coming soon.") and `placeholderSteps`; images are drawn `SignPlaceholderImage` boxes. |
-| 4 | **SOS** | I AM DEAF badge, auto-scaled message canvas, 180° flip, fingerspell slideshow, 6 colour-coded phrase categories, emergency sheet | Phrases, badge, flip and the timed fingerspelling slideshow are **fully real**. "Call 1122 (Rescue)", "Call 15 (Police)" and the text-contact button are snackbar stubs — no `tel:`/`sms:` intent. |
-| 5 | **Alerts** | Listening toggle, level meter, 6 category switches, vibration/flash sliders, test alert, 50-entry log | Settings, log and the full-screen flashing `AlertOverlayScreen` (with real `HapticFeedback`) are **fully real**. Nothing touches the microphone; the meter is flat; the Flashlight switch is deliberately disabled (`onChanged: null`). |
-| — | **Profile** | Name, hearing status, badge text, emergency contact, speech language + rate, developer mode, About card with Group 18 | Form and validation are **fully real**, but `ProfileStore` is memory-only so every save is lost on restart. |
+| 4 | **SOS** | I AM DEAF badge, auto-scaled message canvas, animated 180° flip, fingerspell slideshow, 6 colour-coded phrase categories, emergency sheet, **Emergency button pinned to the bottom** | Phrases, badge, flip and the timed fingerspelling slideshow are **fully real**, and saved phrases now survive a restart. "Call 1122 (Rescue)", "Call 15 (Police)" and the text-contact button are snackbar stubs — no `tel:`/`sms:` intent yet. |
+| 5 | **Alerts** | Listening toggle, level meter, 6 category switches, vibration/flash sliders, test alert, 50-entry log | Settings and log are **fully real and persisted**, as is the full-screen flashing `AlertOverlayScreen` (with real `HapticFeedback`). Nothing touches the microphone; the meter is flat; the Flashlight switch is deliberately disabled (`onChanged: null`). |
+| — | **Profile** | Name, hearing status, badge text, emergency contact, speech language + rate, developer mode, About card with Group 18 | Form, validation **and saving** are fully real — the profile now survives a restart. |
 
 ### Mock inventory (exact strings in the code)
 
@@ -420,12 +522,9 @@ These are the standing rules for every file in `lib/`:
 
 Nothing in this section exists in the repository yet. It is the contract for Phases 1–5.
 
-### 10.1 Local persistence — `shared_preferences`
+### 10.1 Local persistence — `shared_preferences` ✅ **done in Phase 1**
 
-One `StorageService` singleton wraps a single `SharedPreferences` instance. Each store
-gains `Future<void> load()` and `Future<void> save()`; `main()` becomes `async`,
-calls `WidgetsFlutterBinding.ensureInitialized()`, then awaits every `load()` before
-`runApp`. Models gain `toJson`/`fromJson` and lists are stored as JSON strings.
+See §6 "The seven stores" and "Storage layer" above for how it was built. Shapes:
 
 | Store | Key | Shape |
 | --- | --- | --- |
@@ -505,23 +604,42 @@ calls `WidgetsFlutterBinding.ensureInitialized()`, then awaits every `load()` be
 
 ---
 
-## 11. Known Gaps Carried Into Phase 1
+## 11. Known Gaps After Phase 1
 
-No screen is missing and no flow is broken — all six tabs plus Profile are built, route
-correctly, and are covered by passing tests. The open items are configuration, persistence
-and polish:
+Phase 1 closed the configuration, persistence and polish gaps. What is left is the
+real-integration work of Phases 2–6, plus a short tail of housekeeping.
 
-1. `minSdk` not pinned to 24; `android:label` reads `asl_coms`; **zero permissions** declared.
-2. **Nothing persists** — all seven stores are memory-only and models have no `toJson`.
-3. **No animations anywhere** in `lib/`, despite being a stated design rule.
-4. The app opens on **Dictionary (index 3)**, not Translate — pick one and make the docs
-   and the code agree.
-5. Tabs rebuild from scratch on every switch (no `IndexedStack`), losing scroll and
-   in-progress state.
-6. **Zero `Semantics` / `semanticLabel`** in an accessibility-first app — screen-reader
-   labelling is entirely absent.
-7. Light theme only; no dark mode.
-8. On a 320×568 screen, "Flip 180°" (SOS) and "Emergency" sit below the fold — the
-   `warnIfMissed` warnings in `layout_test.dart` are the evidence.
-9. `README.md` is still the 17-line Flutter stub; `LECTURE_MAP.md` does not exist.
-10. Release builds are signed with the **debug** keystore.
+### Closed in Phase 1
+
+1. ~~`minSdk` not pinned; wrong `android:label`; zero permissions~~ → `minSdk 24`,
+   `ASL Coms`, five permissions and the `tel:`/`sms:` queries, all verified in the
+   merged manifest.
+2. ~~Nothing persists~~ → all seven stores persist; 24 round-trip tests.
+3. ~~No animations anywhere~~ → `AppMotion` tokens plus `AnimatedContainer`,
+   `AnimatedSwitcher`, `AnimatedRotation`, `AnimatedDefaultTextStyle`,
+   `TweenAnimationBuilder` and `Hero`.
+4. ~~App opens on Dictionary, docs say Translate~~ → opens on Translate (index 1).
+5. ~~Tabs rebuild from scratch~~ → kept alive behind `Offstage` + `TickerMode`, proven
+   by a test.
+6. ~~Zero `Semantics`~~ → labels on the two canvas-drawn widgets; everything else was
+   already covered by `Text` and tooltips.
+7. ~~"Flip 180°" and "Emergency" below the fold at 320×568~~ → Emergency pinned outside
+   the scroll area; the other controls reached with `ensureVisible`. No tap warnings left.
+
+### Still open
+
+1. **No camera, ML, speech, sockets or WebRTC** — the whole of Phases 2–5. The 14
+   "coming soon" strings listed in §9 are still accurate.
+2. **No bundled assets** — `pubspec.yaml` has no `assets:` block; the MobileNetV2 and
+   YAMNet `.tflite` files and their labels arrive in Phases 2 and 3.
+3. All 46 signs still share `placeholderNotes` / `placeholderSteps`, and images are
+   still drawn `SignPlaceholderImage` boxes (Phase 6).
+4. **Light theme only; no dark mode** — deliberately out of scope, matching Phase 0's
+   single light palette.
+5. `README.md` is still the 17-line Flutter stub; `LECTURE_MAP.md` does not exist (Phase 6).
+6. Release builds are signed with the **debug** keystore (Phase 6).
+7. Phase 5 will need `MODIFY_AUDIO_SETTINGS` and `ACCESS_NETWORK_STATE` added to the
+   manifest for `flutter_webrtc`.
+8. `ChatStore` writes all three of its lists on every single message. That is fine at
+   storyboard size and will stop mattering when the WebSocket server takes ownership of
+   contacts and messages in Phase 4; it is not worth optimising before then.

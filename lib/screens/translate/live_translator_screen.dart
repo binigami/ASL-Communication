@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:final_project/data/chat_store.dart';
 import 'package:final_project/data/phrase_store.dart';
 import 'package:final_project/data/sign_data.dart';
+import 'package:final_project/data/tap_feedback.dart';
 import 'package:final_project/data/word_list.dart';
 import 'package:final_project/data/word_suggester.dart';
 import 'package:final_project/models/chat_message.dart';
@@ -144,6 +145,9 @@ class _LiveTranslatorScreenState extends State<LiveTranslatorScreen> {
   /// double letter such as the LL of HELLO only needs a second tap.
   void _acceptLetter(String letter) {
     _rememberForUndo();
+    // The user is watching their hand, not the screen, so the tick is how
+    // they know the letter went into the message.
+    tapFeedback();
     _setMessage(_messageText + letter);
   }
 
@@ -207,6 +211,7 @@ class _LiveTranslatorScreenState extends State<LiveTranslatorScreen> {
       _showMessage('Already saved');
       return;
     }
+    confirmFeedback();
     _showMessage('Saved. Find it on the SOS page under Saved');
   }
 

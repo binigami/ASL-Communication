@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import 'package:final_project/data/auth_store.dart';
 import 'package:final_project/data/profile_store.dart';
+import 'package:final_project/data/tap_feedback.dart';
 import 'package:final_project/data/team_data.dart';
 import 'package:final_project/models/user_profile.dart';
 import 'package:final_project/theme/app_colors.dart';
@@ -203,6 +204,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       developerMode: _developerMode,
     );
     ProfileStore.instance.saveProfile(profile);
+    confirmFeedback();
     // The summary card at the top reads the store, so it refreshes here.
     setState(() {});
     _showMessage('Profile saved');

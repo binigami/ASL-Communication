@@ -3,6 +3,7 @@
 // shared sign card and the summary a finished call leaves behind. The
 // fields a kind does not use simply stay empty.
 
+import 'package:final_project/data/json_read.dart';
 import 'package:final_project/data/time_format.dart';
 
 /// A message the user typed or shared.
@@ -67,5 +68,37 @@ class ChatMessage {
       kind = 'Video call';
     }
     return '$kind · ${durationText(callDurationSeconds)}';
+  }
+
+  /// Turns the message into the map that gets saved. The time is stored as
+  /// milliseconds since the epoch, which survives a round trip exactly.
+  Map<String, dynamic> toJson() {
+    return {
+      'type': type,
+      'text': text,
+      'isMine': isMine,
+      'time': time.millisecondsSinceEpoch,
+      'signId': signId,
+      'replyToText': replyToText,
+      'callDurationSeconds': callDurationSeconds,
+      'isVideoCall': isVideoCall,
+      'transcriptLines': transcriptLines,
+    };
+  }
+
+  /// Rebuilds a message from a saved map. A message with no readable time
+  /// falls back to the moment it is being read, so it still shows a clock.
+  factory ChatMessage.fromJson(Map<String, dynamic> json, DateTime fallback) {
+    return ChatMessage(
+      type: jsonString(json, 'type', messageTypeText),
+      text: jsonString(json, 'text', ''),
+      isMine: jsonBool(json, 'isMine', false),
+      time: jsonTime(json, 'time', fallback),
+      signId: jsonString(json, 'signId', ''),
+      replyToText: jsonString(json, 'replyToText', ''),
+      callDurationSeconds: jsonInt(json, 'callDurationSeconds', 0),
+      isVideoCall: jsonBool(json, 'isVideoCall', false),
+      transcriptLines: jsonStringList(json, 'transcriptLines'),
+    );
   }
 }

@@ -6,6 +6,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:final_project/theme/app_colors.dart';
+import 'package:final_project/theme/app_motion.dart';
 import 'package:final_project/widgets/app_card.dart';
 import 'package:final_project/widgets/dashed_box.dart';
 import 'package:final_project/widgets/outlined_action_button.dart';
@@ -224,7 +225,9 @@ class PredictionCard extends StatelessWidget {
   /// Accepts the alternative letter instead.
   final VoidCallback onAlternativeTapped;
 
-  /// Builds the big pill that shows the predicted letter.
+  /// Builds the big pill that shows the predicted letter. The letter fades
+  /// and scales as it changes, so the user can see that a new prediction
+  /// arrived even when they are watching their own hand and not the pill.
   Widget _buildPill() {
     String letter = predictedLetter;
     if (letter.isEmpty) {
@@ -236,12 +239,25 @@ class PredictionCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 10),
-      child: Text(
-        letter,
-        style: const TextStyle(
-          color: AppColors.primaryDark,
-          fontSize: 40,
-          fontWeight: FontWeight.bold,
+      child: AnimatedSwitcher(
+        duration: AppMotion.normal,
+        switchInCurve: AppMotion.enter,
+        transitionBuilder: (Widget child, Animation<double> animation) {
+          return FadeTransition(
+            opacity: animation,
+            child: ScaleTransition(scale: animation, child: child),
+          );
+        },
+        child: Text(
+          letter,
+          // The key is what tells AnimatedSwitcher that this is a different
+          // letter and not the same one rebuilt.
+          key: ValueKey<String>(letter),
+          style: const TextStyle(
+            color: AppColors.primaryDark,
+            fontSize: 40,
+            fontWeight: FontWeight.bold,
+          ),
         ),
       ),
     );

@@ -72,21 +72,21 @@ class _SoundAlertsScreenState extends State<SoundAlertsScreen> {
   /// Keeps the vibration strength the slider was moved to.
   void _onVibrationChanged(double strength) {
     setState(() {
-      AlertStore.instance.vibrationStrength = strength;
+      AlertStore.instance.setVibrationStrength(strength);
     });
   }
 
   /// Keeps the flash speed the slider was moved to.
   void _onFlashSpeedChanged(double speed) {
     setState(() {
-      AlertStore.instance.flashSpeed = speed;
+      AlertStore.instance.setFlashSpeed(speed);
     });
   }
 
   /// Switches the screen flash on and off.
   void _onScreenFlashToggled(bool isOn) {
     setState(() {
-      AlertStore.instance.screenFlashOn = isOn;
+      AlertStore.instance.setScreenFlashOn(isOn);
     });
   }
 

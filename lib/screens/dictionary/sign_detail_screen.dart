@@ -10,12 +10,14 @@ import 'package:flutter/material.dart';
 import 'package:final_project/data/chat_store.dart';
 import 'package:final_project/data/favorites_store.dart';
 import 'package:final_project/data/sign_data.dart';
+import 'package:final_project/data/tap_feedback.dart';
 import 'package:final_project/models/chat_message.dart';
 import 'package:final_project/models/contact.dart';
 import 'package:final_project/models/sign.dart';
 import 'package:final_project/screens/dictionary/compare_screen.dart';
 import 'package:final_project/screens/learn/camera_practice_screen.dart';
 import 'package:final_project/theme/app_colors.dart';
+import 'package:final_project/theme/app_motion.dart';
 import 'package:final_project/widgets/app_card.dart';
 import 'package:final_project/widgets/asl_header.dart';
 import 'package:final_project/widgets/contact_picker_sheet.dart';
@@ -121,6 +123,7 @@ class _SignDetailScreenState extends State<SignDetailScreen> {
   /// Adds or removes this sign from the favorites and tells the user.
   void _toggleFavorite() {
     bool isNowFavorite = FavoritesStore.instance.toggleFavorite(widget.sign.id);
+    tapFeedback();
     setState(() {
       _isFavorite = isNowFavorite;
     });
@@ -186,6 +189,7 @@ class _SignDetailScreenState extends State<SignDetailScreen> {
         signId: widget.sign.id,
       ),
     );
+    confirmFeedback();
     _showMessage('Sent to ${contact.name}');
   }
 
@@ -219,7 +223,12 @@ class _SignDetailScreenState extends State<SignDetailScreen> {
           SizedBox(
             height: 200,
             child: Center(
-              child: SignPlaceholderImage(label: widget.sign.label),
+              // The same Hero tag as the grid card, so the image flies from
+              // the card into this box when the page opens.
+              child: SignPlaceholderImage(
+                label: widget.sign.label,
+                heroTag: AppMotion.signHeroTag(widget.sign.id),
+              ),
             ),
           ),
           // Letters are a single frame, so they need no frame caption.

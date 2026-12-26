@@ -27,23 +27,25 @@ import 'test_helpers.dart';
 void main() {
   setUp(clearAllStores);
 
-  testWidgets('the app opens on the Dictionary tab and all six tabs work', (
+  testWidgets('the app opens on the Translate tab and all six tabs work', (
     WidgetTester tester,
   ) async {
     useTallTestScreen(tester);
     await tester.pumpWidget(const AslComsApp());
     await tester.pumpAndSettle();
 
-    expect(find.text('ASL Dictionary'), findsOneWidget);
+    // Translate is the front page of ASL Coms, so it is what the user sees
+    // first when the app is opened.
+    expect(find.text('Live Translator'), findsOneWidget);
 
     await openTab(tester, 'Connect');
     expect(find.text('Communication Hub'), findsOneWidget);
 
-    await openTab(tester, 'Translate');
-    expect(find.text('Live Translator'), findsOneWidget);
-
     await openTab(tester, 'Learn');
     expect(find.text('Learn & Practice'), findsOneWidget);
+
+    await openTab(tester, 'Dictionary');
+    expect(find.text('ASL Dictionary'), findsOneWidget);
 
     await openTab(tester, 'SOS');
     expect(find.text('Emergency Communicator'), findsOneWidget);
@@ -51,8 +53,8 @@ void main() {
     await openTab(tester, 'Alerts');
     expect(find.text('Sound Alerts'), findsOneWidget);
 
-    await openTab(tester, 'Dictionary');
-    expect(find.text('ASL Dictionary'), findsOneWidget);
+    await openTab(tester, 'Translate');
+    expect(find.text('Live Translator'), findsOneWidget);
   });
 
   testWidgets('Quick help and Profile open and close on every tab', (
@@ -87,12 +89,40 @@ void main() {
     }
   });
 
+  testWidgets('a tab keeps its state while another tab is open', (
+    WidgetTester tester,
+  ) async {
+    useTallTestScreen(tester);
+    await tester.pumpWidget(const AslComsApp());
+    await tester.pumpAndSettle();
+
+    // Type a search into the Dictionary, so the tab has some state of its
+    // own that would be lost if the page were rebuilt from scratch.
+    await openTab(tester, 'Dictionary');
+    await tester.enterText(find.byType(TextField).first, 'thank');
+    await tester.pumpAndSettle();
+    expect(find.text('Thank you'), findsWidgets);
+
+    // Go somewhere else and come back.
+    await openTab(tester, 'Alerts');
+    expect(find.text('Sound Alerts'), findsOneWidget);
+    await openTab(tester, 'Dictionary');
+
+    // The search box still holds the word, so the page was kept alive
+    // instead of being built again.
+    expect(find.text('thank'), findsOneWidget);
+    expect(find.text('Thank you'), findsWidgets);
+  });
+
   testWidgets('every Dictionary screen opens and closes', (
     WidgetTester tester,
   ) async {
     useTallTestScreen(tester);
     await tester.pumpWidget(const AslComsApp());
     await tester.pumpAndSettle();
+
+    // The app opens on Translate, so the Dictionary tab is opened first.
+    await openTab(tester, 'Dictionary');
 
     await tester.tap(find.text('Find by camera'));
     await tester.pumpAndSettle();

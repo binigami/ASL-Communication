@@ -8,6 +8,7 @@ import 'package:final_project/data/progress_store.dart';
 import 'package:final_project/data/sign_data.dart';
 import 'package:final_project/models/sign.dart';
 import 'package:final_project/theme/app_colors.dart';
+import 'package:final_project/theme/app_motion.dart';
 import 'package:final_project/widgets/app_card.dart';
 import 'package:final_project/widgets/outlined_action_button.dart';
 import 'package:final_project/widgets/section_label.dart';
@@ -50,18 +51,22 @@ class _ProgressTabState extends State<ProgressTab> {
     );
   }
 
-  /// Closes the dialog and empties the progress store.
+  /// Closes the dialog and empties the progress store, on screen and on the
+  /// phone, so the numbers do not come back after a restart.
   void _resetProgress(BuildContext dialogContext) {
     Navigator.pop(dialogContext);
-    ProgressStore.instance.clearAll();
+    ProgressStore.instance.resetProgress();
     // The numbers come from the store, so an empty setState redraws them.
     setState(() {});
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('Progress reset')));
   }
 
-  /// Builds one row of the numbers card.
-  Widget _buildNumberRow(String label, String value) {
+  /// Builds one row of the numbers card. The number counts up from zero to
+  /// its real value when the tab is opened, which makes the progress feel
+  /// earned instead of simply appearing. The suffix, for example ' / 5' or
+  /// ' %', is added after the number.
+  Widget _buildNumberRow(String label, int value, String suffix) {
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Row(
@@ -72,13 +77,20 @@ class _ProgressTabState extends State<ProgressTab> {
               style: const TextStyle(color: AppColors.textMuted, fontSize: 14),
             ),
           ),
-          Text(
-            value,
-            style: const TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-            ),
+          TweenAnimationBuilder<double>(
+            tween: Tween<double>(begin: 0, end: value.toDouble()),
+            duration: AppMotion.counter,
+            curve: AppMotion.enter,
+            builder: (BuildContext context, double shown, Widget? child) {
+              return Text(
+                '${shown.round()}$suffix',
+                style: const TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              );
+            },
           ),
         ],
       ),
@@ -93,11 +105,12 @@ class _ProgressTabState extends State<ProgressTab> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SectionLabel(text: 'Your quizzes'),
-          _buildNumberRow('Quizzes taken', '${store.attempts.length}'),
-          _buildNumberRow('Best score', '${store.bestScore()} / 5'),
+          _buildNumberRow('Quizzes taken', store.attempts.length, ''),
+          _buildNumberRow('Best score', store.bestScore(), ' / 5'),
           _buildNumberRow(
             'Average accuracy',
-            '${store.averageAccuracyPercent()} %',
+            store.averageAccuracyPercent(),
+            ' %',
           ),
         ],
       ),

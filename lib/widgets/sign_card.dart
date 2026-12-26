@@ -1,10 +1,11 @@
 // One card in the dictionary grid: a placeholder sign image with the label
-// under it. The card turns dark teal when it is the sign the user opened
+// under it. The card fades to dark teal when it is the sign the user opened
 // last, which is how the mockup highlights the selected sign.
 
 import 'package:flutter/material.dart';
 
 import 'package:final_project/theme/app_colors.dart';
+import 'package:final_project/theme/app_motion.dart';
 import 'package:final_project/widgets/sign_placeholder_image.dart';
 
 /// A tappable grid card showing one sign.
@@ -14,6 +15,7 @@ class SignCard extends StatelessWidget {
     required this.label,
     required this.isSelected,
     required this.onTap,
+    this.heroTag = '',
   });
 
   /// The label of the sign, for example 'A' or 'Hello'.
@@ -24,6 +26,10 @@ class SignCard extends StatelessWidget {
 
   /// What happens when the card is tapped.
   final VoidCallback onTap;
+
+  /// Links this card's image to the big image on the detail page, so it
+  /// flies across when the card is tapped.
+  final String heroTag;
 
   /// Picks the background and border of the card.
   BoxDecoration _buildDecoration() {
@@ -53,26 +59,38 @@ class SignCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: onTap,
-      child: Container(
+      child: AnimatedContainer(
+        // The card eases between white and dark teal instead of jumping, so
+        // the selection is easy to follow with the eye.
+        duration: AppMotion.fast,
+        curve: AppMotion.move,
         decoration: _buildDecoration(),
         padding: const EdgeInsets.all(8),
         child: Column(
           children: [
             Expanded(
               child: Center(
-                child: SignPlaceholderImage(label: label, isCompact: true),
+                child: SignPlaceholderImage(
+                  label: label,
+                  isCompact: true,
+                  heroTag: heroTag,
+                ),
               ),
             ),
             const SizedBox(height: 6),
-            Text(
-              label,
-              maxLines: 2,
-              textAlign: TextAlign.center,
-              overflow: TextOverflow.ellipsis,
+            AnimatedDefaultTextStyle(
+              duration: AppMotion.fast,
+              curve: AppMotion.move,
               style: TextStyle(
                 color: _labelColor(),
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
+              ),
+              child: Text(
+                label,
+                maxLines: 2,
+                textAlign: TextAlign.center,
+                overflow: TextOverflow.ellipsis,
               ),
             ),
           ],

@@ -8,10 +8,12 @@ import 'package:flutter/material.dart';
 import 'package:final_project/data/phrase_data.dart';
 import 'package:final_project/data/phrase_store.dart';
 import 'package:final_project/data/profile_store.dart';
+import 'package:final_project/data/tap_feedback.dart';
 import 'package:final_project/screens/shared/fingerspell_screen.dart';
 import 'package:final_project/screens/shared/large_text_screen.dart';
 import 'package:final_project/screens/sos/emergency_sheet.dart';
 import 'package:final_project/theme/app_colors.dart';
+import 'package:final_project/theme/app_motion.dart';
 import 'package:final_project/widgets/app_card.dart';
 import 'package:final_project/widgets/asl_header.dart';
 import 'package:final_project/widgets/outlined_action_button.dart';
@@ -97,6 +99,7 @@ class _SosScreenState extends State<SosScreen> {
     }
     // The grid reads the store, so the new phrase appears under Saved.
     setState(() {});
+    confirmFeedback();
     _showMessage('Phrase saved');
   }
 
@@ -238,7 +241,9 @@ class _SosScreenState extends State<SosScreen> {
   }
 
   /// Builds the message, turned upside down when Flip is on, so the person
-  /// standing in front of the user can read it.
+  /// standing in front of the user can read it. The turn is animated: the
+  /// stranger being handed the phone can see the text rotate towards them,
+  /// which explains what just happened without a word being said.
   Widget _buildFlippableMessage(String message) {
     Widget messageText = Text(
       message,
@@ -250,11 +255,17 @@ class _SosScreenState extends State<SosScreen> {
         height: 1.1,
       ),
     );
+    double turns = 0;
     if (_isFlipped) {
-      // quarterTurns 2 is half a circle, which is exactly upside down.
-      return RotatedBox(quarterTurns: 2, child: messageText);
+      // Half a turn is exactly upside down.
+      turns = 0.5;
     }
-    return messageText;
+    return AnimatedRotation(
+      turns: turns,
+      duration: AppMotion.slow,
+      curve: AppMotion.move,
+      child: messageText,
+    );
   }
 
   /// Builds what is inside the canvas: the hint, or the message itself.
@@ -263,11 +274,17 @@ class _SosScreenState extends State<SosScreen> {
     if (message.isEmpty) {
       return const Text(
         'Tap a phrase or type a message',
+        // The key lets the AnimatedSwitcher below tell the hint and a real
+        // message apart, so one fades out as the other fades in.
+        key: ValueKey<String>('sos-canvas-hint'),
         textAlign: TextAlign.center,
         style: TextStyle(color: AppColors.textMuted, fontSize: 16),
       );
     }
-    return _buildFlippableMessage(message);
+    return KeyedSubtree(
+      key: const ValueKey<String>('sos-canvas-message'),
+      child: _buildFlippableMessage(message),
+    );
   }
 
   /// Builds the big card that shows the current message.
@@ -277,7 +294,13 @@ class _SosScreenState extends State<SosScreen> {
         // The canvas keeps its height even when the message is short, so
         // the page does not jump while the user types.
         constraints: const BoxConstraints(minHeight: 160),
-        child: Center(child: _buildCanvasContent()),
+        child: Center(
+          child: AnimatedSwitcher(
+            duration: AppMotion.normal,
+            switchInCurve: AppMotion.enter,
+            child: _buildCanvasContent(),
+          ),
+        ),
       ),
     );
   }
@@ -490,10 +513,25 @@ class _SosScreenState extends State<SosScreen> {
           if (phrases.isNotEmpty) _buildPhraseGrid(phrases),
           const SizedBox(height: 16),
           _buildSaveAndClearRow(),
-          const SizedBox(height: 12),
-          _buildEmergencyButton(),
         ],
       ),
+    );
+  }
+
+  /// Builds the bar that holds the Emergency button against the bottom of
+  /// the screen. The button used to sit at the end of the scrolling column,
+  /// which meant that on a small phone the user had to scroll the whole
+  /// page to reach it. An emergency button has to be one tap away at every
+  /// screen size and at every scroll position, so it lives outside the
+  /// scrolling area now.
+  Widget _buildEmergencyBar() {
+    return Container(
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
+        border: Border(top: BorderSide(color: AppColors.border)),
+      ),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: SafeArea(top: false, child: _buildEmergencyButton()),
     );
   }
 
@@ -510,6 +548,7 @@ class _SosScreenState extends State<SosScreen> {
           onProfileClosed: _onProfileClosed,
         ),
         Expanded(child: _buildBody(badgeText)),
+        _buildEmergencyBar(),
       ],
     );
   }

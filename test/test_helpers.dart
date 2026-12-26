@@ -4,14 +4,17 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:final_project/data/alert_store.dart';
+import 'package:final_project/data/app_storage.dart';
 import 'package:final_project/data/auth_store.dart';
 import 'package:final_project/data/chat_store.dart';
 import 'package:final_project/data/favorites_store.dart';
 import 'package:final_project/data/phrase_store.dart';
 import 'package:final_project/data/profile_store.dart';
 import 'package:final_project/data/progress_store.dart';
+import 'package:final_project/data/storage_service.dart';
 import 'package:final_project/theme/app_theme.dart';
 
 /// Gives the test a tall window, so a long page is not cut off and taps
@@ -45,7 +48,12 @@ Future<void> clearSnackBars(WidgetTester tester) async {
 
 /// Empties every shared store. Tests call this in setUp, because a
 /// singleton keeps its values for the whole test run otherwise.
+///
+/// The storage service is closed as well, so a store that saves itself
+/// during a test writes nowhere. A test that wants to check saving opens
+/// storage itself with useMockStorage().
 void clearAllStores() {
+  StorageService.instance.reset();
   AlertStore.instance.clearAll();
   AuthStore.instance.clearAll();
   ChatStore.instance.clearAll();
@@ -53,4 +61,35 @@ void clearAllStores() {
   PhraseStore.instance.clearAll();
   ProfileStore.instance.clearAll();
   ProgressStore.instance.clearAll();
+}
+
+/// Opens an empty in-memory shared_preferences for one test and gives the
+/// stores their default values. The round-trip tests use this before they
+/// change something and read it back.
+Future<void> useMockStorage() async {
+  SharedPreferences.setMockInitialValues({});
+  StorageService.instance.reset();
+  await StorageService.instance.init();
+  await StorageService.instance.clear();
+  clearAllStoresInMemory();
+}
+
+/// Empties every store in memory without closing the storage service, so a
+/// round-trip test can simulate a restart: clear memory, then load() reads
+/// the saved values back.
+void clearAllStoresInMemory() {
+  AlertStore.instance.clearAll();
+  AuthStore.instance.clearAll();
+  ChatStore.instance.clearAll();
+  FavoritesStore.instance.clearAll();
+  PhraseStore.instance.clearAll();
+  ProfileStore.instance.clearAll();
+  ProgressStore.instance.clearAll();
+}
+
+/// Pretends the app was closed and opened again: every store is emptied in
+/// memory and then read back from the storage that is already open.
+Future<void> restartAppStores() async {
+  clearAllStoresInMemory();
+  await loadAllStores();
 }

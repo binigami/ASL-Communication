@@ -1,13 +1,20 @@
 // The main screen of the app. It holds the six-tab bottom navigation bar
 // and swaps the body when the user taps a tab. The app starts on the
-// Dictionary tab. It also lends its tab switching method to TabNavigator,
-// so a pushed screen can send the user to another tab.
+// Translate tab, the front page of ASL Coms. It also lends its tab
+// switching method to TabNavigator, so a pushed screen can send the user to
+// another tab.
 //
-// All six tabs are built now, so there is no placeholder page left.
+// A tab is built the first time it is opened and then kept alive behind an
+// Offstage, so coming back to it finds the scroll position and a half
+// finished quiz exactly where they were left. Offstage is used instead of
+// IndexedStack on purpose: IndexedStack keeps every hidden page laid out and
+// painted at zero opacity, while an offstage page costs nothing until it is
+// shown again.
 
 import 'package:flutter/material.dart';
 
 import 'package:final_project/data/tab_navigator.dart';
+import 'package:final_project/data/tap_feedback.dart';
 import 'package:final_project/screens/alerts/sound_alerts_screen.dart';
 import 'package:final_project/screens/connect/connect_screen.dart';
 import 'package:final_project/screens/dictionary/dictionary_screen.dart';
@@ -15,6 +22,9 @@ import 'package:final_project/screens/learn/learn_screen.dart';
 import 'package:final_project/screens/sos/sos_screen.dart';
 import 'package:final_project/screens/translate/live_translator_screen.dart';
 import 'package:final_project/theme/app_colors.dart';
+
+/// The tab the app opens on. 1 is Translate, the front page.
+const int translateTabIndex = 1;
 
 /// The app shell with the six tabs of ASL Coms.
 class HomeShell extends StatefulWidget {
@@ -24,10 +34,14 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-/// Holds which of the six tabs is open.
+/// Holds which of the six tabs is open and which ones have been built.
 class _HomeShellState extends State<HomeShell> {
-  /// Which tab is open. 3 is the Dictionary tab, where the app starts.
-  int _selectedIndex = 3;
+  /// Which tab is open.
+  int _selectedIndex = translateTabIndex;
+
+  /// The tabs the user has opened at least once. Only these are built, so
+  /// starting the app does not construct all six pages at once.
+  final Set<int> _visitedIndexes = {translateTabIndex};
 
   @override
   void initState() {
@@ -47,29 +61,59 @@ class _HomeShellState extends State<HomeShell> {
 
   /// Remembers the tab the user tapped and rebuilds the body.
   void _onTabSelected(int index) {
+    if (index != _selectedIndex) {
+      // A deaf user does not hear the phone's own tap sound, so the tick
+      // confirms that the tab actually changed.
+      tapFeedback();
+    }
     setState(() {
       _selectedIndex = index;
+      _visitedIndexes.add(index);
     });
   }
 
-  /// Returns the page that belongs to the tab the user selected.
-  Widget _buildCurrentPage() {
-    if (_selectedIndex == 0) {
+  /// Returns the page that belongs to one tab index.
+  Widget _pageForIndex(int index) {
+    if (index == 0) {
       return const ConnectScreen();
     }
-    if (_selectedIndex == 1) {
+    if (index == 1) {
       return const LiveTranslatorScreen();
     }
-    if (_selectedIndex == 2) {
+    if (index == 2) {
       return const LearnScreen();
     }
-    if (_selectedIndex == 3) {
+    if (index == 3) {
       return const DictionaryScreen();
     }
-    if (_selectedIndex == 4) {
+    if (index == 4) {
       return const SosScreen();
     }
     return const SoundAlertsScreen();
+  }
+
+  /// Wraps one tab so it keeps its state while another tab is on screen.
+  /// A hidden tab is taken out of the layout and its animations are stopped,
+  /// but its State object, and with it the scroll position and any half
+  /// finished quiz, stays alive.
+  Widget _buildKeptAlivePage(int index) {
+    bool isSelected = index == _selectedIndex;
+    return Offstage(
+      offstage: !isSelected,
+      child: TickerMode(enabled: isSelected, child: _pageForIndex(index)),
+    );
+  }
+
+  /// Builds the body: every tab the user has opened so far, with only the
+  /// selected one on screen.
+  Widget _buildBody() {
+    List<Widget> pages = [];
+    for (int index = 0; index < 6; index++) {
+      if (_visitedIndexes.contains(index)) {
+        pages.add(_buildKeptAlivePage(index));
+      }
+    }
+    return Stack(children: pages);
   }
 
   /// Builds the six destinations of the bottom navigation bar.
@@ -99,7 +143,7 @@ class _HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: _buildCurrentPage(),
+      body: _buildBody(),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
         onDestinationSelected: _onTabSelected,

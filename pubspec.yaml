@@ -10,6 +10,10 @@ dependencies:
   flutter:
     sdk: flutter
 
+  # Saves the profile, the favorites, the saved phrases, the quiz progress,
+  # the alert settings and the chats on the phone, so they survive a restart.
+  shared_preferences: ^2.3.2
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

@@ -1,6 +1,36 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- The permissions ASL Coms needs. The camera and the microphone are
+         also asked for at runtime on Android 6 and newer, so declaring them
+         here is only the first half of the work. -->
+
+    <!-- Live sign recognition on Translate, Camera Practice and Find by
+         Camera, the video side of a call, and the torch of a sound alert. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+
+    <!-- Speech to text, the voice side of a call, and the microphone stream
+         the YAMNet sound detection listens to. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- The WebSocket chat and the WebRTC calls. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- The buzz of a sound alert, set by the Vibration strength slider. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- The blinking torch of a sound alert. Modern Android drives the torch
+         through CameraManager and gates it behind CAMERA above, so this line
+         only matters for older phones. -->
+    <uses-permission android:name="android.permission.FLASHLIGHT" />
+
+    <!-- The camera and the microphone are declared as optional, so a phone
+         without one can still install the app and use the other tabs. -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.front" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+
     <application
-        android:label="asl_coms"
+        android:label="ASL Coms"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
@@ -40,6 +70,22 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+
+        <!-- Android 11 and newer hide other apps unless they are listed here.
+             The SOS page hands the dialler and the SMS app a ready-made
+             number, so both intents have to be visible to us. -->
+        <intent>
+            <action android:name="android.intent.action.DIAL"/>
+            <data android:scheme="tel"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <data android:scheme="sms"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SENDTO"/>
+            <data android:scheme="smsto"/>
         </intent>
     </queries>
 </manifest>
