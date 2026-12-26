@@ -16,6 +16,7 @@ import 'package:final_project/models/sound_event.dart';
 import 'package:final_project/screens/alerts/alert_overlay_screen.dart';
 import 'package:final_project/services/sound_detection_service.dart';
 import 'package:final_project/theme/app_colors.dart';
+import 'package:final_project/theme/app_theme.dart';
 import 'package:final_project/widgets/app_card.dart';
 import 'package:final_project/widgets/asl_header.dart';
 import 'package:final_project/widgets/outlined_action_button.dart';
@@ -233,6 +234,7 @@ class _SoundAlertsScreenState extends State<SoundAlertsScreen> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     textStyle: const TextStyle(
+                      fontFamily: appFontFamily,
                       fontSize: 18,
                       fontWeight: FontWeight.w700,
                     ),

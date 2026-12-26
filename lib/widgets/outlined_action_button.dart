@@ -5,6 +5,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:final_project/theme/app_colors.dart';
+import 'package:final_project/theme/app_theme.dart';
 
 /// A white outlined button with dark text and an optional icon.
 class OutlinedActionButton extends StatelessWidget {
@@ -34,7 +35,11 @@ class OutlinedActionButton extends StatelessWidget {
       minimumSize: const Size(0, 48),
       padding: const EdgeInsets.symmetric(horizontal: 14),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+      textStyle: const TextStyle(
+        fontFamily: appFontFamily,
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+      ),
     );
   }
 

@@ -60,6 +60,8 @@ dev_dependencies:
 flutter:
   uses-material-design: true
 
-  # The fingerspelling model and YAMNet, their labels and licence notices.
+  # The fingerspelling model and YAMNet, their labels and licence notices,
+  # and the photos of the 26 letters with their licence notice.
   assets:
     - assets/models/
+    - assets/signs/

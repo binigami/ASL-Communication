@@ -6,6 +6,13 @@ import 'package:flutter/material.dart';
 
 import 'package:final_project/theme/app_colors.dart';
 
+/// The one font family of the app: Roboto, the Android system font. It is
+/// named everywhere a style replaces the theme's text style completely
+/// (button labels, the animated card labels), so every text in the app uses
+/// the same family on every phone instead of falling back to whatever the
+/// platform picks for a style without one.
+const String appFontFamily = 'Roboto';
+
 /// Creates the one light theme of ASL Coms.
 class AppTheme {
   // This class only builds a theme, so it is never created.
@@ -28,6 +35,7 @@ class AppTheme {
 
     return ThemeData(
       useMaterial3: true,
+      fontFamily: appFontFamily,
       colorScheme: appColors,
       textTheme: appTextTheme,
       scaffoldBackgroundColor: AppColors.background,

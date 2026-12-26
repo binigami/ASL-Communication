@@ -16,7 +16,7 @@ import 'package:final_project/widgets/app_card.dart';
 import 'package:final_project/widgets/outlined_action_button.dart';
 import 'package:final_project/widgets/section_label.dart';
 import 'package:final_project/widgets/sign_camera_view.dart';
-import 'package:final_project/widgets/sign_placeholder_image.dart';
+import 'package:final_project/widgets/sign_image.dart';
 import 'package:final_project/widgets/status_badge.dart';
 
 /// The practice view, used both as a Learn tab and as a pushed screen.
@@ -166,7 +166,7 @@ class _CameraPracticeViewState extends State<CameraPracticeView> {
           const SizedBox(height: 6),
           SizedBox(
             height: 180,
-            child: Center(child: SignPlaceholderImage(label: letterSign.label)),
+            child: Center(child: SignImage(label: letterSign.label)),
           ),
           const SizedBox(height: 8),
           Text(

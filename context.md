@@ -40,7 +40,8 @@
 | `pubspec.yaml` SDK constraint | `sdk: ^3.13.4` |
 | Flutter SDK constraint | *not declared* (only the Dart `sdk:` bound exists) |
 | `flutter analyze` | **No issues found!** — exit code 0 |
-| `flutter test` | **All tests passed!** — 273 tests, exit code 0 |
+| `flutter test` | **All tests passed!** — 284 tests, exit code 0 |
+| `flutter build apk --release --split-per-abi` | **✓ Built**, signed with the release key (Phase 6) |
 | `cd server && dart test` | **All tests passed!** — 17 tests, exit code 0 |
 | `flutter build apk --debug` | **✓ Built build/app/outputs/flutter-apk/app-debug.apk** |
 | Lints | `package:flutter_lints/flutter.yaml`, no rule overrides |
@@ -55,8 +56,8 @@ with `tester.ensureVisible()` the way a real user reaches them.
 
 | Area | Files | Lines |
 | --- | --- | --- |
-| `lib/` | 99 Dart files | 18,960 |
-| `test/` | 21 test files + 5 helpers (`test_helpers`, `platform_fakes`, `flutter_test_config`, `server_harness`, `call_fakes`) | 6,964 |
+| `lib/` | 100 Dart files | 19,568 |
+| `test/` | 23 test files + 5 helpers (`test_helpers`, `platform_fakes`, `flutter_test_config`, `server_harness`, `call_fakes`) | 7,098 |
 | `server/` | 7 Dart files (own package) | 1,223 |
 
 ---
@@ -129,7 +130,7 @@ Nothing planned is missing any more. The server package depends only on `crypto`
 | `targetSdk` | `flutter.targetSdkVersion` | merges to 36 |
 | `ndkVersion` | `flutter.ndkVersion` | pin once TFLite lands |
 | Java / Kotlin JVM target | 17 / `JVM_17` | |
-| `release` signing | signs with the **debug** keys (`TODO` still in file) | real keystore before submission (Phase 6) |
+| `release` signing | from `android/key.properties` + `app/upload-keystore.jks` (both git-ignored); falls back to the debug key with a Gradle warning | Phase 6; README "Release signing" |
 
 ### `android/app/src/main/AndroidManifest.xml`
 
@@ -171,7 +172,11 @@ granted to a normal app). The APK contains the model, the labels and `libLiteRt.
 ASL-Communication/
 ├── context.md                  ← this file
 ├── progress.md
-├── README.md                   ← still the default Flutter stub (17 lines)
+├── README.md                   ← features, screenshots, setup, server, build, signing
+├── LECTURE_MAP.md              ← course topics → files (Phase 6)
+├── DEVICE_TESTING.md           ← the real-device test script (Phase 6)
+├── screenshots/                ← 12 PNGs drawn by tool/screenshots_test.dart
+├── tool/screenshots_test.dart  ← renders the real app with real fonts, no phone needed
 ├── pubspec.yaml
 ├── analysis_options.yaml
 ├── docs/
@@ -185,13 +190,14 @@ ASL-Communication/
 │   ├── test/hub_test.dart      (356)  17 tests incl. a real WebSocket
 │   └── README.md                       how to run, protocol table
 ├── assets/
-│   └── models/                 ← Phase 2: sign model, labels, licence
+│   ├── models/                 ← Phase 2/3: sign model, YAMNet, labels, licences
+│   └── signs/                  ← Phase 6: photos of A–Z (MIT) + licence
 ├── android/  ios/  web/  linux/  macos/  windows/
 ├── lib/
 │   ├── main.dart                       (18)   loads storage, then runApp
 │   ├── app.dart                        (22)   MaterialApp → HomeShell
 │   │
-│   ├── data/                           22 files — stores + storage + content
+│   ├── data/                           23 files — stores + storage + content
 │   │   ├── storage_service.dart        (191)  the only shared_preferences caller
 │   │   ├── app_storage.dart            (45)   loadAllStores() / saveAllStores()
 │   │   ├── json_read.dart              (83)   defensive JSON field readers
@@ -207,7 +213,8 @@ ASL-Communication/
 │   │   ├── phrase_data.dart            (114)  SOS quick phrases, 6 categories
 │   │   ├── quick_help_data.dart        (65)   per-page help text, 7 page keys
 │   │   ├── quiz_builder.dart           (157)  builds quiz questions
-│   │   ├── sign_data.dart              (243)  46 signs + compare presets + labels
+│   │   ├── sign_data.dart              (237)  46 signs + compare presets + labels
+│   │   ├── sign_content.dart           (466)  Phase 6: notes + steps of every sign, compare notes
 │   │   ├── sign_filter.dart            (42)   dictionary search/filter
 │   │   ├── sound_categories.dart       (88)   6 sound categories
 │   │   ├── team_data.dart              (20)   Group 18 members
@@ -289,7 +296,7 @@ ASL-Communication/
 │   │   ├── call_sign_reader.dart       (134)  call camera frames → sign model
 │   │   └── call_voice_captioner.dart   (85)   speech to text → live captions
 │   │
-│   └── widgets/                        15 reusable widgets
+│   └── widgets/                        16 reusable widgets
 │       ├── app_card.dart               (40)
 │       ├── asl_header.dart             (205)  gradient header + help + Profile
 │       ├── connection_banner.dart      (67)   Connected / Reconnecting / Offline strip
@@ -302,7 +309,7 @@ ASL-Communication/
 │       ├── section_label.dart          (26)
 │       ├── sign_camera_view.dart       (597)  the shared live camera box (Phase 2)
 │       ├── sign_card.dart              (83)
-│       ├── sign_placeholder_image.dart (115)  "Image coming soon" box
+│       ├── sign_image.dart             (233)  letter photo, or the styled box of a word
 │       ├── sound_meter.dart            (75)
 │       ├── status_badge.dart           (56)
 │       └── tag_pill.dart               (42)
@@ -580,7 +587,7 @@ These are the standing rules for every file in `lib/`:
 | 0 | **Connect** | Auth gate, login (with Server address), register, connection strip, contacts + call-history tabs, chat with ticks, call screen | **Real since Phase 4:** accounts, contacts, presence and chat run on the ASL Coms server, with delivery ticks, live incoming messages, an offline outbox and automatic reconnect. **Real since Phase 5:** WebRTC voice and video calls with an incoming-call screen over any tab, and live captions both ways (speech to text from the speaker, signs read from the call camera). |
 | 1 | **Translate** | Live camera, prediction card, demo letter strip (fallback), word suggestions, situation phrases, message canvas, share-to-chat, large-text view | **Real since Phase 2:** the on-device model reads fingerspelling, committed letters / space / delete type into the message, Flip camera, Speak (TTS) and the reply mic (STT). Words mode is still "(soon)". |
 | 2 | **Learn** | Lessons tab, `PageView` lesson walkthrough, quiz tab, result screen, progress tab, camera practice | Quizzes, scoring, mistake tracking and weakest-sign ranking are **fully real**. Camera practice **checks the user's sign with the live model** (Phase 2). |
-| 3 | **Dictionary** | 3-column grid, search + category + hands filters, favorites chip, detail page with replay, side-by-side compare, Find by Camera | Search, filtering, favorites and compare are **fully real**; Find by Camera opens the sign it recognises (Phase 2). All 46 signs share `placeholderNotes` ("Handshape notes coming soon.") and `placeholderSteps`; images are drawn `SignPlaceholderImage` boxes. |
+| 3 | **Dictionary** | 3-column grid, search + category + hands filters, favorites chip, detail page with replay, side-by-side compare, Find by Camera | Search, filtering, favorites and compare are **fully real**; Find by Camera opens the sign it recognises (Phase 2). Since Phase 6 every sign has real handshape notes and steps (`sign_content.dart`), the 26 letters show real photos, words replay their three steps, and Compare says how to tell look-alikes apart. |
 | 4 | **SOS** | Speak (real TTS since Phase 2), I AM DEAF badge, auto-scaled message canvas, animated 180° flip, fingerspell slideshow, 6 colour-coded phrase categories, emergency sheet, **Emergency button pinned to the bottom** | Phrases, badge, flip and the timed fingerspelling slideshow are **fully real**, and saved phrases now survive a restart. "Call 1122 (Rescue)" and "Call 15 (Police)" open the dialler and "Text <contact>" opens the SMS app with the message filled in (Phase 4). |
 | 5 | **Alerts** | Listening toggle, level meter, 6 category switches, vibration/flash sliders, test alert, 50-entry log | **Fully real since Phase 3:** the microphone is scored by YAMNet; a detected sound opens the flashing alert over any tab, with real vibration strength and an optional blinking torch; live meter; settings (now including Flashlight) and the log persist. Only while the app is open. |
 | — | **Profile** | Name, hearing status, badge text, emergency contact, speech language + rate, developer mode, About card with Group 18 | Form, validation **and saving** are fully real — the profile now survives a restart. |
@@ -591,11 +598,10 @@ Removed in Phase 2: the three camera placeholders, all three
 `'Speaking aloud is coming soon'`, `'Speech to text is coming soon'` and the Translate
 `'Camera is coming soon'`. Removed in Phase 4: calling, texting, the sample contacts and
 the Preview note. Removed in Phase 5: the call's `'Camera is coming soon'`,
-`sampleCaption` and the simulated connection. Still in the code, all for Phase 6:
-
-- `'Comparison notes coming soon.'` — `compare_screen.dart:198`
-- `'Image coming soon'` — `sign_placeholder_image.dart:154`
-- `placeholderNotes` / `placeholderSteps` — `sign_data.dart:9–14`
+`sampleCaption` and the simulated connection. Removed in Phase 6: the comparison notes,
+`'Image coming soon'`, `placeholderNotes` / `placeholderSteps` and the quick-help
+fallback. **The only "soon" left is the honest `Words (soon)` chip** on Translate: the
+model reads letters only.
 
 ---
 
@@ -749,7 +755,7 @@ app: ConnectService ──► SocketService ──► WebSocketTransport ══ 
 
 ---
 
-## 11. Known Gaps After Phase 5
+## 11. Known Gaps After Phase 6
 
 Phase 1 closed the configuration, persistence and polish gaps. What is left is the
 real-integration work of Phases 2–6, plus a short tail of housekeeping.
@@ -798,23 +804,32 @@ real-integration work of Phases 2–6, plus a short tail of housekeeping.
     and a transcript in the chat. 25 new or rewritten tests, including the real model
     on decoded call pictures.
 
+### Closed in Phase 6
+
+13. ~~Placeholder notes, steps and pictures; comparison "coming soon"; README stub; no
+    LECTURE_MAP; debug-signed releases; no iOS permission flags~~ → real content for
+    all 46 signs and photos for A–Z, compare notes, README with screenshots,
+    `LECTURE_MAP.md`, `DEVICE_TESTING.md`, release signing from `key.properties`,
+    `ios/Podfile` with the permission_handler flags. An incoming-call overflow at large
+    text was found and fixed.
+
 ### Still open
 
-1. **Phases 2–5 have not run on real phones yet** — no device was connected. Camera
-   orientation, sign recognition quality, the smoother and sound thresholds, a
-   two-phone chat, and a two-phone call (same Wi-Fi, then across networks) all need a
-   real-device pass. iOS also still needs the permission_handler Podfile macros
-   (camera, microphone, speech).
+1. **The real-device pass** — no phone was connected while building. Everything that
+   needs one is in [`DEVICE_TESTING.md`](DEVICE_TESTING.md): camera orientation, sign
+   recognition quality, the smoother and sound thresholds, a two-phone chat, and a
+   two-phone call (same Wi-Fi, then across networks). iOS was configured but never
+   built.
 2. **Speech to text during a call** depends on the phone letting WebRTC and the speech
    recogniser share the microphone. Some Android phones give it to only one. Typing in
    the in-call chat is the fallback.
 3. Sound alerts only work while the app is open (no foreground service).
-4. All 46 signs still share `placeholderNotes` / `placeholderSteps`, and images are
-   still drawn `SignPlaceholderImage` boxes (Phase 6).
+4. The 20 word signs have written steps but no photos or video.
 5. **Light theme only; no dark mode** — deliberately out of scope, matching Phase 0's
    single light palette.
-6. `README.md` is still the 17-line Flutter stub; `LECTURE_MAP.md` does not exist (Phase 6).
-7. Release builds are signed with the **debug** keystore (Phase 6).
+6. The release keystore lives only on the laptop that made it. Back it up, or a
+   published app can never be updated.
+7. **Words mode** stays "(soon)": it would need a different, word-level model.
 8. Calls and alerts only reach a phone that has the app open: there are no push
    notifications and no background service.
 9. `ChatStore` still writes its whole copy to `shared_preferences` on every change.

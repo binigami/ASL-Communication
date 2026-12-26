@@ -15,6 +15,7 @@ import 'package:final_project/screens/connect/call_screen.dart';
 import 'package:final_project/services/alert_feedback_service.dart';
 import 'package:final_project/services/call_service.dart';
 import 'package:final_project/theme/app_colors.dart';
+import 'package:final_project/theme/app_theme.dart';
 
 /// The ringing page of an incoming call.
 class IncomingCallScreen extends StatefulWidget {
@@ -159,10 +160,14 @@ class _IncomingCallScreenState extends State<IncomingCallScreen>
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
           ),
-          textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+          textStyle: const TextStyle(
+            fontFamily: appFontFamily,
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+          ),
         ),
         icon: Icon(icon),
-        label: Text(label),
+        label: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
       ),
     );
   }
@@ -177,30 +182,36 @@ class _IncomingCallScreenState extends State<IncomingCallScreen>
           padding: const EdgeInsets.all(24),
           child: Column(
             children: [
+              // FittedBox shrinks the avatar and the name together on a
+              // small phone set to a very large text size, instead of
+              // pushing the Accept button off the screen.
               Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    _buildPulsingAvatar(),
-                    const SizedBox(height: 24),
-                    Text(
-                      widget.call.contact.name,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 34,
-                        fontWeight: FontWeight.bold,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      _buildPulsingAvatar(),
+                      const SizedBox(height: 24),
+                      Text(
+                        widget.call.contact.name,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 34,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Incoming $kind',
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 18,
+                      const SizedBox(height: 8),
+                      Text(
+                        'Incoming $kind',
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 18,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
               Row(

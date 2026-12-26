@@ -5,8 +5,9 @@
 import 'package:flutter/material.dart';
 
 import 'package:final_project/theme/app_colors.dart';
+import 'package:final_project/theme/app_theme.dart';
 import 'package:final_project/theme/app_motion.dart';
-import 'package:final_project/widgets/sign_placeholder_image.dart';
+import 'package:final_project/widgets/sign_image.dart';
 
 /// A tappable grid card showing one sign.
 class SignCard extends StatelessWidget {
@@ -70,7 +71,7 @@ class SignCard extends StatelessWidget {
           children: [
             Expanded(
               child: Center(
-                child: SignPlaceholderImage(
+                child: SignImage(
                   label: label,
                   isCompact: true,
                   heroTag: heroTag,
@@ -82,6 +83,7 @@ class SignCard extends StatelessWidget {
               duration: AppMotion.fast,
               curve: AppMotion.move,
               style: TextStyle(
+                fontFamily: appFontFamily,
                 color: _labelColor(),
                 fontSize: 12,
                 fontWeight: FontWeight.w600,

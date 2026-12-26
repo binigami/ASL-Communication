@@ -14,7 +14,7 @@ import 'package:final_project/theme/app_colors.dart';
 import 'package:final_project/widgets/app_card.dart';
 import 'package:final_project/widgets/asl_header.dart';
 import 'package:final_project/widgets/outlined_action_button.dart';
-import 'package:final_project/widgets/sign_placeholder_image.dart';
+import 'package:final_project/widgets/sign_image.dart';
 
 /// The step text used for the short pause between two words.
 const String pauseStep = ' ';
@@ -134,7 +134,7 @@ class _FingerspellScreenState extends State<FingerspellScreen> {
     }
     return SizedBox(
       height: 220,
-      child: Center(child: SignPlaceholderImage(label: label)),
+      child: Center(child: SignImage(label: label)),
     );
   }
 

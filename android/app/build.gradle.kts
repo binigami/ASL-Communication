@@ -1,7 +1,27 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// The release signing key. android/key.properties (never committed, see
+// android/.gitignore) says where the keystore is and holds its passwords:
+//   storeFile=upload-keystore.jks
+//   storePassword=...
+//   keyAlias=upload
+//   keyPassword=...
+// README.md explains how to create both. A teammate without the key still
+// gets a working `flutter build apk --release`, signed with the debug key
+// and with a warning, so only the person holding the key can make the build
+// that is handed in or published.
+val keyProperties = Properties()
+val keyPropertiesFile = rootProject.file("key.properties")
+val hasReleaseKey = keyPropertiesFile.exists()
+if (hasReleaseKey) {
+    keyProperties.load(FileInputStream(keyPropertiesFile))
 }
 
 android {
@@ -33,11 +53,28 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = file(keyProperties.getProperty("storeFile"))
+                storePassword = keyProperties.getProperty("storePassword")
+                keyAlias = keyProperties.getProperty("keyAlias")
+                keyPassword = keyProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            if (hasReleaseKey) {
+                signingConfig = signingConfigs.getByName("release")
+            } else {
+                logger.warn(
+                    "ASL Coms: android/key.properties not found, so this release " +
+                        "build is signed with the DEBUG key. See README.md.",
+                )
+                signingConfig = signingConfigs.getByName("debug")
+            }
         }
     }
 }

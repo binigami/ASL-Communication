@@ -1,5 +1,5 @@
 // The detail page of one sign: the frame viewer with its Previous, Next
-// and Replay buttons, the category and hands tags, the placeholder notes
+// and Replay buttons, the category and hands tags, the handshape notes
 // and steps, and the Favorite, Try this sign, Send to chat and Compare
 // buttons. Replay uses a Timer, which is cancelled in dispose().
 
@@ -22,7 +22,7 @@ import 'package:final_project/widgets/asl_header.dart';
 import 'package:final_project/widgets/contact_picker_sheet.dart';
 import 'package:final_project/widgets/outlined_action_button.dart';
 import 'package:final_project/widgets/section_label.dart';
-import 'package:final_project/widgets/sign_placeholder_image.dart';
+import 'package:final_project/widgets/sign_image.dart';
 import 'package:final_project/widgets/tag_pill.dart';
 import 'package:final_project/services/connect_service.dart';
 
@@ -225,13 +225,15 @@ class _SignDetailScreenState extends State<SignDetailScreen> {
             child: Center(
               // The same Hero tag as the grid card, so the image flies from
               // the card into this box when the page opens.
-              child: SignPlaceholderImage(
+              child: SignImage(
                 label: widget.sign.label,
                 heroTag: AppMotion.signHeroTag(widget.sign.id),
               ),
             ),
           ),
-          // Letters are a single frame, so they need no frame caption.
+          // Letters are a single frame, so they need no frame caption. A
+          // word shows the step of the current frame under the picture, so
+          // Replay walks through the movement one step at a time.
           if (widget.sign.frameCount > 1)
             Padding(
               padding: const EdgeInsets.only(top: 10),
@@ -240,6 +242,24 @@ class _SignDetailScreenState extends State<SignDetailScreen> {
                 style: const TextStyle(
                   color: AppColors.textMuted,
                   fontSize: 13,
+                ),
+              ),
+            ),
+          if (widget.sign.frameCount > 1 &&
+              _frameIndex < widget.sign.steps.length)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: AnimatedSwitcher(
+                duration: AppMotion.normal,
+                child: Text(
+                  widget.sign.steps[_frameIndex],
+                  key: ValueKey<int>(_frameIndex),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ),

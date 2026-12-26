@@ -194,7 +194,10 @@ void main() {
       );
       // The label of the sign is hidden, so the picture cannot give the
       // answer away.
-      expect(find.text('?'), findsOneWidget);
+      // A letter question shows the real photo, with no letter badge that
+      // would give the answer away.
+      expect(find.byType(Image), findsOneWidget);
+      expect(find.text('?'), findsNothing);
 
       int expectedScore = await answerWholeQuiz(tester);
       expect(find.byType(QuizResultScreen), findsOneWidget);

@@ -7,7 +7,8 @@ import 'package:flutter/material.dart';
 
 import 'package:final_project/models/chat_message.dart';
 import 'package:final_project/theme/app_colors.dart';
-import 'package:final_project/widgets/sign_placeholder_image.dart';
+import 'package:final_project/theme/app_theme.dart';
+import 'package:final_project/widgets/sign_image.dart';
 
 /// A chat bubble with one message inside.
 class MessageBubble extends StatelessWidget {
@@ -90,7 +91,7 @@ class MessageBubble extends StatelessWidget {
         children: [
           SizedBox(
             width: 90,
-            child: SignPlaceholderImage(label: message.text, isCompact: true),
+            child: SignImage(label: message.text, isCompact: true),
           ),
           const SizedBox(height: 6),
           Text(
@@ -142,6 +143,7 @@ class MessageBubble extends StatelessWidget {
             side: const BorderSide(color: AppColors.border),
             minimumSize: const Size(0, 40),
             textStyle: const TextStyle(
+              fontFamily: appFontFamily,
               fontSize: 13,
               fontWeight: FontWeight.w600,
             ),

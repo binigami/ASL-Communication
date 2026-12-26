@@ -5,6 +5,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:final_project/theme/app_colors.dart';
+import 'package:final_project/theme/app_theme.dart';
 
 /// A filled teal button with white text and an optional icon.
 class PrimaryButton extends StatelessWidget {
@@ -36,7 +37,11 @@ class PrimaryButton extends StatelessWidget {
       minimumSize: const Size(0, 48),
       padding: const EdgeInsets.symmetric(horizontal: 18),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+      textStyle: const TextStyle(
+        fontFamily: appFontFamily,
+        fontSize: 15,
+        fontWeight: FontWeight.w600,
+      ),
     );
   }
 

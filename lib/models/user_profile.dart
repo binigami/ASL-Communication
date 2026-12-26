@@ -81,11 +81,7 @@ class UserProfile {
     UserProfile defaults = buildDefaultProfile();
     return UserProfile(
       name: jsonString(json, 'name', defaults.name),
-      hearingStatus: jsonString(
-        json,
-        'hearingStatus',
-        defaults.hearingStatus,
-      ),
+      hearingStatus: jsonString(json, 'hearingStatus', defaults.hearingStatus),
       badgeText: jsonString(json, 'badgeText', defaults.badgeText),
       emergencyContactName: jsonString(
         json,

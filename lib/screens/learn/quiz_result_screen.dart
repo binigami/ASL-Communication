@@ -12,7 +12,7 @@ import 'package:final_project/widgets/asl_header.dart';
 import 'package:final_project/widgets/outlined_action_button.dart';
 import 'package:final_project/widgets/primary_button.dart';
 import 'package:final_project/widgets/section_label.dart';
-import 'package:final_project/widgets/sign_placeholder_image.dart';
+import 'package:final_project/widgets/sign_image.dart';
 
 /// The result this page returns when the user wants another quiz.
 const String quizRetryResult = 'retry';
@@ -116,10 +116,7 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
         children: [
           SizedBox(
             width: 64,
-            child: SignPlaceholderImage(
-              label: question.sign.label,
-              isCompact: true,
-            ),
+            child: SignImage(label: question.sign.label, isCompact: true),
           ),
           const SizedBox(width: 12),
           Expanded(

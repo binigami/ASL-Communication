@@ -12,10 +12,11 @@ import 'package:final_project/data/quiz_builder.dart';
 import 'package:final_project/models/quiz_question.dart';
 import 'package:final_project/screens/learn/quiz_result_screen.dart';
 import 'package:final_project/theme/app_colors.dart';
+import 'package:final_project/theme/app_theme.dart';
 import 'package:final_project/widgets/app_card.dart';
 import 'package:final_project/widgets/primary_button.dart';
 import 'package:final_project/widgets/section_label.dart';
-import 'package:final_project/widgets/sign_placeholder_image.dart';
+import 'package:final_project/widgets/sign_image.dart';
 
 /// The quiz tab of the Learn page.
 class QuizTab extends StatefulWidget {
@@ -374,10 +375,7 @@ class _QuizTabState extends State<QuizTab> {
             height: 180,
             child: Center(
               // showLabel is false, because the label is the answer.
-              child: SignPlaceholderImage(
-                label: question.sign.label,
-                showLabel: false,
-              ),
+              child: SignImage(label: question.sign.label, showLabel: false),
             ),
           ),
           const SizedBox(height: 10),
@@ -406,7 +404,11 @@ class _QuizTabState extends State<QuizTab> {
         elevation: 0,
         side: const BorderSide(color: AppColors.border),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        textStyle: const TextStyle(
+          fontFamily: appFontFamily,
+          fontSize: 15,
+          fontWeight: FontWeight.w600,
+        ),
       ),
       child: Text(
         question.options[index],

@@ -1,18 +1,11 @@
-// The sign list of the dictionary, kept in memory for this build.
+// The sign list of the dictionary, kept in memory.
 // It holds the 26 letters and 20 common words, the filter option values
 // used by the Dictionary page, and the preset pairs of look-alike signs
-// shown on the Compare page.
+// shown on the Compare page. The handshape notes and steps of every sign
+// are written out in sign_content.dart.
 
+import 'package:final_project/data/sign_content.dart';
 import 'package:final_project/models/sign.dart';
-
-/// The placeholder handshape text, until our team writes the real notes.
-const String placeholderNotes = 'Handshape notes coming soon.';
-
-/// The placeholder movement steps, until our team writes the real ones.
-const List<String> placeholderSteps = [
-  'Step 1 – coming soon',
-  'Step 2 – coming soon',
-];
 
 /// The values behind the four category chips, in the order they appear.
 const List<String> categoryFilters = ['all', 'alphabet', 'words', 'favorites'];
@@ -58,7 +51,7 @@ List<Sign> _buildAllSigns() {
   return signs;
 }
 
-/// Builds A to Z, which all share the same category, hands and placeholders.
+/// Builds A to Z, which all share the same category and hands.
 List<Sign> _buildAlphabetSigns() {
   List<Sign> signs = [];
   String letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -71,8 +64,8 @@ List<Sign> _buildAlphabetSigns() {
         category: 'alphabet',
         hands: 'one',
         frameCount: 1,
-        notes: placeholderNotes,
-        steps: placeholderSteps,
+        notes: letterContent[letter.toLowerCase()]!.notes,
+        steps: letterContent[letter.toLowerCase()]!.steps,
         compareGroup: _compareGroupForLetter(letter),
       ),
     );
@@ -132,17 +125,18 @@ List<Sign> _buildWordSigns() {
   ];
 }
 
-/// Builds one word sign, because all 20 words share the same frame count,
-/// the same placeholder text and no compare group.
+/// Builds one word sign. A word moves, so it has one frame per step, and
+/// words have no compare group.
 Sign _buildWordSign(String id, String label, String category, String hands) {
+  SignContent content = wordContent[id]!;
   return Sign(
     id: id,
     label: label,
     category: category,
     hands: hands,
-    frameCount: 3,
-    notes: placeholderNotes,
-    steps: placeholderSteps,
+    frameCount: content.steps.length,
+    notes: content.notes,
+    steps: content.steps,
     compareGroup: '',
   );
 }

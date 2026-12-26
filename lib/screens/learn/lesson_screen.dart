@@ -12,7 +12,7 @@ import 'package:final_project/widgets/app_card.dart';
 import 'package:final_project/widgets/asl_header.dart';
 import 'package:final_project/widgets/outlined_action_button.dart';
 import 'package:final_project/widgets/section_label.dart';
-import 'package:final_project/widgets/sign_placeholder_image.dart';
+import 'package:final_project/widgets/sign_image.dart';
 import 'package:final_project/widgets/tag_pill.dart';
 
 /// The lesson page of one category.
@@ -154,7 +154,7 @@ class _LessonScreenState extends State<LessonScreen> {
               children: [
                 SizedBox(
                   height: 200,
-                  child: Center(child: SignPlaceholderImage(label: sign.label)),
+                  child: Center(child: SignImage(label: sign.label)),
                 ),
                 const SizedBox(height: 10),
                 Text(

@@ -22,6 +22,8 @@ import 'package:final_project/models/sign.dart';
 import 'package:final_project/models/user_profile.dart';
 import 'package:final_project/screens/alerts/alert_overlay_screen.dart';
 import 'package:final_project/screens/connect/call_screen.dart';
+import 'package:final_project/services/call_service.dart';
+import 'package:final_project/screens/connect/incoming_call_screen.dart';
 import 'package:final_project/screens/connect/chat_screen.dart';
 import 'package:final_project/screens/connect/connect_screen.dart';
 import 'package:final_project/screens/connect/register_screen.dart';
@@ -308,6 +310,26 @@ void main() {
         await tester.pumpAndSettle();
       }
     });
+
+    testWidgets('the incoming call screen is drawn on a ${phone.name} screen', (
+      WidgetTester tester,
+    ) async {
+      usePhone(tester, phone);
+      await expectIncomingCallFits(tester, phone.name);
+    });
+  }
+
+  for (double textScale in largeTextScales) {
+    testWidgets('the incoming call screen is drawn at ${textScale}x text', (
+      WidgetTester tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1.0;
+      tester.platformDispatcher.textScaleFactorTestValue = textScale;
+      addTearDown(tester.view.reset);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await expectIncomingCallFits(tester, '${textScale}x text');
+    });
   }
 
   for (double textScale in largeTextScales) {
@@ -448,4 +470,38 @@ void main() {
       reason: 'the emergency sheet broke on a small screen',
     );
   });
+}
+
+/// Draws the ringing screen of a call from Sara, which has a pulsing
+/// animation and a buzz timer, so it is pumped for a moment instead of
+/// settled, and then taken away so the timer stops.
+Future<void> expectIncomingCallFits(WidgetTester tester, String where) async {
+  for (bool isVideo in [true, false]) {
+    await tester.pumpWidget(
+      wrapPage(
+        IncomingCallScreen(
+          call: ActiveCall(
+            callId: 'layout',
+            contact: const Contact(
+              id: 'sara',
+              name: 'Sara Ahmed Khan',
+              email: 'sara@example.com',
+              hearingStatus: 'Hearing',
+              statusLine: 'Online',
+            ),
+            isVideo: isVideo,
+            isOutgoing: false,
+          ),
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(
+      tester.takeException(),
+      isNull,
+      reason: 'the incoming call screen broke on $where',
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  }
 }

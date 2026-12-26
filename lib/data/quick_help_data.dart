@@ -1,6 +1,5 @@
 // The short Quick help tips shown by the dialog in the page header.
 // Each page has its own key, so the header only needs to know that key.
-// Pages that are not built yet share one "coming soon" line.
 
 /// The Quick help tips of every page, keyed by the page name.
 const Map<String, List<String>> quickHelpTips = {
@@ -8,8 +7,11 @@ const Map<String, List<String>> quickHelpTips = {
     'Type a letter or a word in the search box to filter the signs.',
     'Use the All, Alphabet, Words and Favorites chips to narrow the list.',
     'The Hands menu keeps only one-handed or two-handed signs.',
-    'Tap a sign card to open its frames, notes and steps.',
+    'Tap a sign card to open its photo or frames, notes and steps.',
     'Tap the heart on a sign to keep it under Favorites.',
+    'Compare shows two look-alike letters side by side and how to tell '
+        'them apart.',
+    'Find by camera: sign a letter and its page opens.',
   ],
   'connect': [
     'Create an account or sign in. The laptop running the ASL Coms server '
@@ -57,6 +59,9 @@ const Map<String, List<String>> quickHelpTips = {
     'Tap a quick phrase, or type your own message in the box.',
     'Flip 180° turns the message upside down for the person facing you.',
     'Full screen shows the message as large as the phone allows.',
+    'Speak reads the message aloud for a hearing person nearby.',
+    'Emergency opens the dialler for 1122 or 15, or a text to your '
+        'emergency contact, ready to send.',
     'Save phrase keeps a message under the Saved chip. Long-press a saved '
         'phrase to delete it.',
   ],
@@ -64,15 +69,17 @@ const Map<String, List<String>> quickHelpTips = {
     'Your name and hearing status appear at the top of this page.',
     'The ID badge text is what the SOS page will show to other people.',
     'An emergency contact phone also needs a contact name.',
-    'Tap Save profile to keep your changes while the app is open.',
+    'Speech language and rate change the voice of Speak and Read aloud.',
+    'Tap Save profile to keep your changes. They stay after the app closes.',
   ],
 };
 
-/// Returns the tips of one page, or a single line for pages that are not ready.
+/// Returns the tips of one page. Every page has its own tips; the fallback
+/// line is only there so a new page can never show an empty dialog.
 List<String> quickHelpTipsFor(String pageKey) {
   List<String>? tips = quickHelpTips[pageKey];
   if (tips != null) {
     return tips;
   }
-  return ['Help for this page is coming soon.'];
+  return ['Tap the buttons on this page to try them out.'];
 }

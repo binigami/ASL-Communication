@@ -1,23 +1,25 @@
 # ASL Coms — Development Progress Tracker
 
-**Current state:** Phases 0–5 done. Every feature is real: sign recognition, speech,
-sound alerts, accounts and chat on the ASL Coms server, SOS actions, and WebRTC voice and
-video calls with live captions both ways. Phase 6 (real-device testing, cleanup and docs)
-is all that is left.
-**Last updated:** Phase 5 complete, 2026-12-26
+**Current state:** Phases 0–6 done in code. Every feature is real, every sign has real
+notes and steps, the 26 letters have photos, and the README, lecture map, release
+signing and device checklist are in place. **One thing is left: the real-device pass in
+[`DEVICE_TESTING.md`](DEVICE_TESTING.md)** — it needs two Android phones, and none was
+connected while building.
+**Last updated:** Phase 6 complete (except the device pass), 2026-12-26
 **Toolchain:** Flutter 3.47.5 stable · Dart 3.13.4
 
 | Gate | Result |
 | --- | --- |
 | `flutter analyze` | **No issues found!** — exit 0 |
-| `flutter test` | **All tests passed!** — 273 tests — exit 0 |
+| `flutter test` | **All tests passed!** — 284 tests — exit 0 |
 | `cd server && dart test` | **All tests passed!** — 17 tests — exit 0 |
 | `flutter build apk --debug` | **✓ Built app-debug.apk** (both models + LiteRT native libs inside) |
-| `lib/` | 99 Dart files · 18,960 lines |
-| `test/` | 21 test files + 5 helpers · 6,964 lines |
+| `flutter build apk --release --split-per-abi` | **✓ Built**, R8-shrunk, signed with the release key (`CN=ASL Coms, OU=Group 18`); arm64 APK 55.9 MB |
+| `lib/` | 100 Dart files · 19,568 lines |
+| `test/` | 23 test files + 5 helpers · 7,098 lines |
 | `server/` | 7 Dart files · 1,223 lines (its own package) |
 | Third-party packages (app) | **12** — `shared_preferences`, `camera`, `flutter_litert`, `flutter_tts`, `speech_to_text`, `permission_handler`, `record`, `vibration`, `torch_light`, `web_socket_channel`, `url_launcher`, `flutter_webrtc` |
-| Real-device run | **Not yet** — no phone or emulator was connected; see the Phase 2 and 3 notes |
+| Real-device run | **Not yet** — no phone was connected; the full script is [`DEVICE_TESTING.md`](DEVICE_TESTING.md) |
 
 ---
 
@@ -30,7 +32,7 @@ is all that is left.
 - [x] **Phase 3** — Real environmental sound alerts (YAMNet `.tflite` + mic stream + vibration + torch + overlay)
 - [x] **Phase 4** — Real-time backend (WebSockets for auth/contacts/chat + SOS `tel:`/`sms:` actions)
 - [x] **Phase 5** — Real WebRTC voice & video calls with live sign-to-text subtitles and speech-to-text captions
-- [ ] **Phase 6** — Final cleanup, real-device testing, `README.md`, `LECTURE_MAP.md`
+- [x] **Phase 6** — Final cleanup, `README.md`, `LECTURE_MAP.md`, release signing — **real-device pass still to do** ([`DEVICE_TESTING.md`](DEVICE_TESTING.md))
 
 ---
 
@@ -593,26 +595,84 @@ hangup / decline / busy / 30 s no answer / connection failed → ended (reason s
 
 ---
 
-## ⏳ REMAINING PHASES
+## ✅ DONE — Phase 6: Final Cleanup & Documentation
 
-### Phase 6 — Final Cleanup, Real-Device Testing & Documentation
+### 6a. Content
 
-- [ ] Delete every remaining "coming soon" string that now has a real implementation; keep
-      only the genuinely deferred ones (Words mode, comparison notes, sign images).
-- [ ] Replace `placeholderNotes` and `placeholderSteps` with real handshape notes and
-      movement steps for all 46 signs; add real sign images to retire
-      `SignPlaceholderImage`.
-- [ ] Full real-device pass on Android: all 6 tabs, every permission flow, camera,
-      microphone, torch, calls, and behaviour on permission denial.
-- [ ] Re-check all 3 phone sizes and large system font sizes.
-- [ ] Replace the 17-line default `README.md` stub with real setup, build, permission and
-      server instructions plus screenshots.
-- [ ] Write **`LECTURE_MAP.md`** mapping each course lecture topic to the files that
-      demonstrate it (widgets, state, navigation, lists & grids, forms & validation,
-      async/`Future`, `Timer`/lifecycle, local storage, plugins, networking, testing).
-- [ ] Replace the debug signing config with a real release keystore.
-- [ ] Final `flutter analyze` (zero issues) and `flutter test` (all green), with new tests
-      covering every service added in Phases 1–5.
+- [x] **All 46 signs have real handshape notes and steps** (`lib/data/sign_content.dart`):
+      26 letters (2 steps each) and 20 words (3 steps each, played one by one by the
+      detail page's frame viewer, under the picture). `placeholderNotes` and
+      `placeholderSteps` are deleted.
+- [x] **Compare explains the difference** for all 8 presets and 10 more look-alike pairs
+      (for example "M folds three fingers over the thumb, N only two"), with a general
+      hint for other pairs. "Comparison notes coming soon." is gone.
+- [x] **Real photos for the 26 letters** (`assets/signs/`, 149 KB, MIT, from the same
+      project as the sign model, checked one by one on a contact sheet).
+      `SignPlaceholderImage` became `SignImage`: a photo with a letter badge (no badge in
+      quizzes, where it would give the answer away), or for words the styled box with
+      "Follow the steps". It still has the Hero, and the screen reader hears "Photo of the
+      ASL sign for the letter K".
+- [x] Quick help: new tips for Compare, Find by camera, SOS Speak / Emergency and the
+      speech settings. "Changes kept while the app is open" corrected to "they stay after
+      the app closes". The only "soon" left is the honest **Words (soon)** chip.
+
+### 6b. Fixes found by the new checks
+
+- [x] **Incoming call screen overflowed** by 106 px (1.5× text) and 541 px (2× text) on a
+      320×568 phone. The avatar and name now shrink together, and the button labels
+      shrink to fit.
+- [x] **One app font**: `appFontFamily` ('Roboto') on the theme and on the 12 styles that
+      replace the theme's text style (button labels, the animated card labels). Every
+      text now uses the same family on every phone.
+
+### 6c. Build and release
+
+- [x] **Release signing**: `android/app/build.gradle.kts` reads `android/key.properties`
+      (git-ignored) and signs with `upload-keystore.jks`. Without the file it falls back
+      to the debug key with a Gradle warning, so teammates can still build.
+- [x] A release keystore was created on the build laptop (random password, kept only in
+      `android/key.properties`). `flutter build apk --release --split-per-abi` builds
+      and `apksigner` confirms the release certificate. **Back up the keystore and
+      `key.properties`.** README "Release signing" shows how to make a new one.
+- [x] `ios/Podfile` with `PERMISSION_CAMERA`, `PERMISSION_MICROPHONE` and
+      `PERMISSION_SPEECH_RECOGNIZER` for permission_handler, on iOS 15. Not built here.
+
+### 6d. Documentation
+
+- [x] **`README.md`**: features per tab, 12 screenshots, prerequisites, running the app
+      and the server, the server address, TURN for calls across networks, building,
+      release signing, permissions and why, tests, structure, known limitations, credits
+      and licences.
+- [x] **`LECTURE_MAP.md`**: 18 course topics (Dart, widgets, theming, state, navigation,
+      lists, forms, dialogs, async, lifecycle, animations, storage, networking, plugins,
+      ML, accessibility, testing, release), each mapped to the files and classes that
+      show it. Every path and symbol named in it was checked to exist.
+- [x] **`DEVICE_TESTING.md`**: the real-device script.
+- [x] **Screenshots without a phone**: `tool/screenshots_test.dart` runs the real app
+      against the in-memory server with the real Roboto and Material Icons fonts and
+      writes `screenshots/*.png` (translate, dictionary, sign detail, learn, hub, chat,
+      call, live captions, incoming call, SOS, alerts, alert).
+
+### 6e. Tests — 284 (+11)
+
+- [x] `sign_content_test`: real notes and steps for all 46 signs, one frame per step,
+      every letter photo in the bundle, and compare notes for every preset in both orders.
+- [x] `phone_actions_test`: `tel:` / `sms:` link building.
+- [x] `layout_test`: the incoming call screen on all 3 phone sizes and at 1.5× and 2× text.
+- [x] The quiz test now checks that a question shows the photo without its letter.
+- [x] Final gates: `flutter analyze` clean, `flutter test` 284/284, `dart test` 17/17. The
+      whole codebase was put through one consistent `dart format` pass.
+
+---
+
+## ⏳ REMAINING
+
+### Phase 6 — the one task left
+
+- [ ] **Real-device pass on two Android phones**: follow [`DEVICE_TESTING.md`](DEVICE_TESTING.md)
+      top to bottom. It gathers every "still to check on a real phone" item of
+      Phases 2–5 into one ordered script, from the camera orientation and sound
+      thresholds to a two-phone call across networks.
 
 ---
 
@@ -664,6 +724,13 @@ hangup / decline / busy / 30 s no answer / connection failed → ended (reason s
   camera through the Phase 2 model, 106/112 on real photos), real mute, camera and flip,
   and the transcript in the chat. `flutter test` 273/273, `dart test` 17/17, analyzer
   clean, debug APK builds. Not yet tested on two real phones.
+- **Phase 6 (2026-12-26)** — Real notes and steps for all 46 signs, compare notes, real
+  photos for the 26 letters (`SignImage`), refreshed quick help, an incoming-call
+  overflow at large text fixed, one app font, release signing with a local keystore
+  (signed R8 release APK verified), an iOS Podfile with permission flags, README with
+  screenshots drawn by `tool/screenshots_test.dart`, `LECTURE_MAP.md`,
+  `DEVICE_TESTING.md`. `flutter test` 284/284, `dart test` 17/17, analyzer clean.
+  **Left: the real-device pass.**
 
 ---
 

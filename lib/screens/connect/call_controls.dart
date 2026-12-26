@@ -6,6 +6,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:final_project/theme/app_colors.dart';
+import 'package:final_project/theme/app_theme.dart';
 import 'package:final_project/widgets/outlined_action_button.dart';
 
 /// The control rows of the call screen.
@@ -76,7 +77,11 @@ class CallControls extends StatelessWidget {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
-          textStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+          textStyle: const TextStyle(
+            fontFamily: appFontFamily,
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+          ),
         ),
         icon: const Icon(Icons.call_end),
         label: const Text('End call'),

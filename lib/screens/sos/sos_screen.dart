@@ -14,6 +14,7 @@ import 'package:final_project/screens/shared/large_text_screen.dart';
 import 'package:final_project/screens/sos/emergency_sheet.dart';
 import 'package:final_project/services/text_to_speech_service.dart';
 import 'package:final_project/theme/app_colors.dart';
+import 'package:final_project/theme/app_theme.dart';
 import 'package:final_project/theme/app_motion.dart';
 import 'package:final_project/widgets/app_card.dart';
 import 'package:final_project/widgets/asl_header.dart';
@@ -497,7 +498,11 @@ class _SosScreenState extends State<SosScreen> {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
-          textStyle: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+          textStyle: const TextStyle(
+            fontFamily: appFontFamily,
+            fontSize: 19,
+            fontWeight: FontWeight.w700,
+          ),
         ),
         icon: const Icon(Icons.sos, size: 28),
         label: const Text('Emergency'),

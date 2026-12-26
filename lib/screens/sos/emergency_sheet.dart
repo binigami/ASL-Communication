@@ -11,6 +11,7 @@ import 'package:final_project/models/user_profile.dart';
 import 'package:final_project/screens/profile/profile_screen.dart';
 import 'package:final_project/services/phone_actions.dart';
 import 'package:final_project/theme/app_colors.dart';
+import 'package:final_project/theme/app_theme.dart';
 import 'package:final_project/widgets/outlined_action_button.dart';
 import 'package:final_project/widgets/primary_button.dart';
 import 'package:final_project/widgets/section_label.dart';
@@ -109,6 +110,7 @@ class _EmergencySheetState extends State<EmergencySheet> {
               borderRadius: BorderRadius.circular(12),
             ),
             textStyle: const TextStyle(
+              fontFamily: appFontFamily,
               fontSize: 17,
               fontWeight: FontWeight.w700,
             ),

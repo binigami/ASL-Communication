@@ -14,6 +14,7 @@ import 'package:final_project/data/sound_categories.dart';
 import 'package:final_project/models/sound_event.dart';
 import 'package:final_project/services/alert_feedback_service.dart';
 import 'package:final_project/theme/app_colors.dart';
+import 'package:final_project/theme/app_theme.dart';
 
 /// The flashing alert page for one sound.
 class AlertOverlayScreen extends StatefulWidget {
@@ -159,7 +160,11 @@ class _AlertOverlayScreenState extends State<AlertOverlayScreen> {
             borderRadius: BorderRadius.circular(12),
           ),
           side: const BorderSide(color: AppColors.border),
-          textStyle: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700),
+          textStyle: const TextStyle(
+            fontFamily: appFontFamily,
+            fontSize: 19,
+            fontWeight: FontWeight.w700,
+          ),
         ),
         child: const Text('Dismiss'),
       ),

@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:final_project/data/quick_help_data.dart';
 import 'package:final_project/screens/profile/profile_screen.dart';
 import 'package:final_project/theme/app_colors.dart';
+import 'package:final_project/theme/app_theme.dart';
 
 /// The gradient page header used by every screen of ASL Coms.
 class AslHeader extends StatelessWidget {
@@ -117,7 +118,11 @@ class AslHeader extends StatelessWidget {
           // The pill looks 40 high, but Material keeps a 48 high tap area
           // around it, so it still passes the minimum touch target size.
           minimumSize: const Size(0, 40),
-          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(
+            fontFamily: appFontFamily,
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
         ),
         child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),

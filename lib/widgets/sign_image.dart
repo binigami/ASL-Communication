@@ -1,14 +1,29 @@
-// The styled box shown wherever a real sign photo will go later.
-// It shows a faded hand icon, the label of the sign and a tiny caption,
-// so the pages already look finished before we add our own images.
+// The picture of a sign, wherever one is shown: the dictionary, lessons,
+// quizzes, camera practice, the fingerspelling slideshow and sign cards in
+// the chat. The 26 letters show a real photo of the handshape
+// (assets/signs/, MIT licensed, see LICENSE_signs.txt). The 20 words move,
+// so a single photo would not show them; they keep a styled box with the
+// word and point to the written steps instead.
 
 import 'package:flutter/material.dart';
 
 import 'package:final_project/theme/app_colors.dart';
 
-/// A light teal box standing in for a missing sign image.
-class SignPlaceholderImage extends StatelessWidget {
-  const SignPlaceholderImage({
+/// Returns the photo of a letter sign, or null for anything that is not a
+/// single letter A to Z.
+String? letterPhotoAsset(String label) {
+  String letter = label.trim().toLowerCase();
+  if (letter.length != 1 ||
+      letter.codeUnitAt(0) < 97 ||
+      letter.codeUnitAt(0) > 122) {
+    return null;
+  }
+  return 'assets/signs/$letter.jpg';
+}
+
+/// The picture of one sign.
+class SignImage extends StatelessWidget {
+  const SignImage({
     super.key,
     required this.label,
     this.isCompact = false,
@@ -65,25 +80,31 @@ class SignPlaceholderImage extends StatelessWidget {
     return const EdgeInsets.all(16);
   }
 
-  /// Describes the box in one sentence. The hand icon, the big letter and
-  /// the "Image coming soon" caption are three separate pieces of text to a
-  /// screen reader, which reads as noise, so they are replaced by one label.
+  /// Describes the picture in one sentence, so a screen reader does not
+  /// read the pieces inside it one by one.
   String _spokenLabel() {
+    bool isLetter = letterPhotoAsset(label) != null;
     if (!showLabel) {
-      return 'Hidden sign, shown as a question mark';
+      return isLetter
+          ? 'Photo of the sign to guess'
+          : 'Hidden sign, shown as a question mark';
     }
-    return 'Sign for $label, picture coming soon';
+    if (isLetter) {
+      return 'Photo of the ASL sign for the letter $label';
+    }
+    return 'Sign for $label. Follow the steps to make it';
   }
 
   @override
   Widget build(BuildContext context) {
+    String? photo = letterPhotoAsset(label);
     Widget box = Semantics(
       label: _spokenLabel(),
       image: true,
       // The pieces inside are decorative once the label above says what the
-      // box is, so they are kept out of the screen reader.
+      // picture is, so they are kept out of the screen reader.
       excludeSemantics: true,
-      child: _buildBox(),
+      child: photo == null ? _buildBox() : _buildPhoto(photo),
     );
     if (heroTag.isEmpty) {
       return box;
@@ -93,20 +114,69 @@ class SignPlaceholderImage extends StatelessWidget {
       // The small card and the big detail box are different sizes, so the
       // flying copy is given the size it is travelling to. Without this the
       // text inside would be laid out at the old width and overflow.
-      flightShuttleBuilder: (
-        BuildContext flightContext,
-        Animation<double> animation,
-        HeroFlightDirection direction,
-        BuildContext fromContext,
-        BuildContext toContext,
-      ) {
-        return toContext.widget;
-      },
+      flightShuttleBuilder:
+          (
+            BuildContext flightContext,
+            Animation<double> animation,
+            HeroFlightDirection direction,
+            BuildContext fromContext,
+            BuildContext toContext,
+          ) {
+            return toContext.widget;
+          },
       child: box,
     );
   }
 
-  /// Builds the box itself, with or without a Hero around it.
+  /// Builds the letter photo, square, with the letter in a corner badge
+  /// (left out in a quiz, where it would give the answer away).
+  Widget _buildPhoto(String asset) {
+    return AspectRatio(
+      aspectRatio: 1,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Image.asset(
+              asset,
+              fit: BoxFit.cover,
+              // A missing file falls back to the styled box.
+              errorBuilder:
+                  (BuildContext context, Object error, StackTrace? _) {
+                    return _buildBox();
+                  },
+            ),
+            if (showLabel && !isCompact)
+              Positioned(
+                left: 8,
+                bottom: 8,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryDark.withValues(alpha: 0.85),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    label,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Builds the styled box of a word sign.
   Widget _buildBox() {
     return Container(
       width: double.infinity,
@@ -151,7 +221,7 @@ class SignPlaceholderImage extends StatelessWidget {
               const Padding(
                 padding: EdgeInsets.only(top: 6),
                 child: Text(
-                  'Image coming soon',
+                  'Follow the steps',
                   style: TextStyle(color: AppColors.textMuted, fontSize: 12),
                 ),
               ),

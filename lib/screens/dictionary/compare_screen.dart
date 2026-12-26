@@ -4,13 +4,14 @@
 
 import 'package:flutter/material.dart';
 
+import 'package:final_project/data/sign_content.dart';
 import 'package:final_project/data/sign_data.dart';
 import 'package:final_project/models/sign.dart';
 import 'package:final_project/theme/app_colors.dart';
 import 'package:final_project/widgets/app_card.dart';
 import 'package:final_project/widgets/asl_header.dart';
 import 'package:final_project/widgets/section_label.dart';
-import 'package:final_project/widgets/sign_placeholder_image.dart';
+import 'package:final_project/widgets/sign_image.dart';
 import 'package:final_project/widgets/tag_pill.dart';
 
 /// The page that shows two signs side by side.
@@ -151,9 +152,7 @@ class _CompareScreenState extends State<CompareScreen> {
             height: 110,
             // The compare cards are half a screen wide, so they use the
             // smaller version of the placeholder image.
-            child: Center(
-              child: SignPlaceholderImage(label: sign.label, isCompact: true),
-            ),
+            child: Center(child: SignImage(label: sign.label, isCompact: true)),
           ),
           const SizedBox(height: 10),
           Text(
@@ -186,17 +185,17 @@ class _CompareScreenState extends State<CompareScreen> {
     );
   }
 
-  /// Builds the card that will hold the real difference notes later.
-  Widget _buildDifferenceCard() {
+  /// Builds the card that says how to tell the two signs apart.
+  Widget _buildDifferenceCard(Sign leftSign, Sign rightSign) {
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SectionLabel(text: 'How to tell them apart'),
           const SizedBox(height: 8),
-          const Text(
-            'Comparison notes coming soon.',
-            style: TextStyle(color: AppColors.textMuted, fontSize: 14),
+          Text(
+            compareNoteFor(leftSign.id, rightSign.id),
+            style: const TextStyle(color: AppColors.textPrimary, fontSize: 14),
           ),
         ],
       ),
@@ -225,7 +224,7 @@ class _CompareScreenState extends State<CompareScreen> {
           ],
         ),
         const SizedBox(height: 12),
-        _buildDifferenceCard(),
+        _buildDifferenceCard(leftSign, rightSign),
       ],
     );
   }
