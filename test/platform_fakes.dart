@@ -1,5 +1,6 @@
 // Stand-ins for the phone features the widget tests cannot reach: the
-// permission dialog, the text to speech voice and the speech recogniser.
+// permission dialog, the text to speech voice, the speech recogniser, the
+// vibration motor, the torch and the microphone.
 //
 // In a test there is no Android underneath, so a plugin call would never be
 // answered and the page would wait for ever. These fakes answer straight
@@ -8,8 +9,14 @@
 //
 // flutter_test_config.dart installs them before every test.
 
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'package:final_project/services/alert_feedback_service.dart';
+import 'package:final_project/services/sound_detection_service.dart';
 
 /// The numbers permission_handler uses for a permission's status.
 const int permissionDenied = 0;
@@ -27,6 +34,19 @@ class PlatformFakes {
 
   /// Whether the speech recogniser says it is ready.
   static bool isSpeechRecognitionAvailable = false;
+
+  /// Whether the phone has a vibration motor with strength control. Off by
+  /// default, so alerts fall back to Flutter's HapticFeedback in tests.
+  static bool hasVibrator = false;
+
+  /// Every call the app made to the vibration plugin.
+  static final List<MethodCall> vibrationCalls = [];
+
+  /// Every call the app made to the torch plugin.
+  static final List<MethodCall> torchCalls = [];
+
+  /// The fake microphone the sound service opens in tests.
+  static FakeMicrophone microphone = FakeMicrophone();
 
   /// The texts the app asked the voice to speak, oldest first.
   static List<String> get spokenTexts {
@@ -51,11 +71,60 @@ class PlatformFakes {
   }
 }
 
+/// A microphone that plays whatever audio the test hands it.
+class FakeMicrophone implements MicrophoneSource {
+  StreamController<Uint8List>? _controller;
+
+  /// True while the sound service has it open.
+  bool get isOpen => _controller != null;
+
+  @override
+  Future<Stream<Uint8List>> start() async {
+    _controller = StreamController<Uint8List>();
+    return _controller!.stream;
+  }
+
+  @override
+  Future<void> stop() async {
+    StreamController<Uint8List>? controller = _controller;
+    _controller = null;
+    // Not awaited: close() only completes once a listener sees the end, and
+    // the service has already cancelled its subscription.
+    unawaited(controller?.close());
+  }
+
+  /// Plays [seconds] of a steady tone at [loudness] (0 to 1) as 16 kHz
+  /// 16-bit PCM, in 0.1 second chunks.
+  void play({required double seconds, double loudness = 0.5}) {
+    int chunkSamples = 1600;
+    int chunks = (seconds * 10).round();
+    for (int chunk = 0; chunk < chunks; chunk++) {
+      ByteData data = ByteData(chunkSamples * 2);
+      for (int index = 0; index < chunkSamples; index++) {
+        // A square wave is enough: only the loudness matters to the meter.
+        int value = (index ~/ 8).isEven ? 1 : -1;
+        data.setInt16(
+          index * 2,
+          (value * loudness * 32767).round(),
+          Endian.little,
+        );
+      }
+      _controller?.add(data.buffer.asUint8List());
+    }
+  }
+}
+
 /// Puts the fakes in place and resets what they remember.
 void installPlatformFakes() {
   PlatformFakes.permissionAnswer = permissionDenied;
   PlatformFakes.ttsCalls.clear();
   PlatformFakes.isSpeechRecognitionAvailable = false;
+  PlatformFakes.hasVibrator = false;
+  PlatformFakes.vibrationCalls.clear();
+  PlatformFakes.torchCalls.clear();
+  PlatformFakes.microphone = FakeMicrophone();
+  AlertFeedbackService.instance.resetForTests();
+  resetSoundDetectionForTests();
 
   TestDefaultBinaryMessenger messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -99,4 +168,37 @@ void installPlatformFakes() {
       return null;
     },
   );
+
+  messenger.setMockMethodCallHandler(const MethodChannel('vibration'), (
+    MethodCall call,
+  ) async {
+    PlatformFakes.vibrationCalls.add(call);
+    if (call.method == 'hasVibrator' ||
+        call.method == 'hasAmplitudeControl' ||
+        call.method == 'hasCustomVibrationsSupport') {
+      return PlatformFakes.hasVibrator;
+    }
+    return null;
+  });
+
+  messenger.setMockMethodCallHandler(
+    const MethodChannel('com.svprdga.torchlight/main'),
+    (MethodCall call) async {
+      PlatformFakes.torchCalls.add(call);
+      if (call.method == 'torch_available') {
+        return true;
+      }
+      return null;
+    },
+  );
+}
+
+/// Puts the shared sound listener back to "off", and makes it open the fake
+/// microphone and score windows with silence unless a test says otherwise.
+void resetSoundDetectionForTests() {
+  SoundDetectionService service = SoundDetectionService.instance;
+  service.forgetForTests();
+  service.microphoneFactory = () => PlatformFakes.microphone;
+  service.labelsForTests = const ['Silence'];
+  service.scorerForTests = (Float32List window) async => [1.0];
 }

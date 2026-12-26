@@ -1,0 +1,13 @@
+yamnet.tflite and yamnet_labels.txt
+-----------------------------------
+Model:  YAMNet audio event classifier (Google), the float32 TFLite build
+        published for MediaPipe:
+        https://storage.googleapis.com/mediapipe-models/audio_classifier/yamnet/float32/latest/yamnet.tflite
+        Input: 15600 float32 samples (0.975 s of 16 kHz mono audio, -1..1).
+        Output: 1x521 scores, one per AudioSet class.
+Labels: display_name column of yamnet_class_map.csv from
+        https://github.com/tensorflow/models/tree/master/research/audioset/yamnet
+        one per line, in output order.
+
+Both are released by Google under the Apache License, Version 2.0:
+https://www.apache.org/licenses/LICENSE-2.0

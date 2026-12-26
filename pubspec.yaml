@@ -17,15 +17,24 @@ dependencies:
   # Phase 2: live sign recognition and speech.
   # The live camera preview and its frame stream.
   camera: ^0.12.2
-  # Runs the MobileNetV2 fingerspelling model on the phone (LiteRT, the
-  # successor of TensorFlow Lite).
+  # Runs the MobileNetV2 fingerspelling model, and in Phase 3 YAMNet, on the
+  # phone (LiteRT, the successor of TensorFlow Lite).
   flutter_litert: ^4.5.0
   # Speaks the confirmed message aloud.
   flutter_tts: ^4.2.5
   # Writes down the hearing person's spoken reply.
   speech_to_text: ^7.5.0
-  # Asks for the camera permission and opens Settings after a refusal.
+  # Asks for the camera and microphone permissions and opens Settings
+  # after a refusal.
   permission_handler: ^13.1.1
+
+  # Phase 3: sound alerts.
+  # Streams raw 16 kHz microphone audio to YAMNet.
+  record: ^7.2.0
+  # Buzzes the alert with the strength from the Vibration slider.
+  vibration: ^3.3.0
+  # Blinks the torch with the flashing alert screen.
+  torch_light: ^2.0.0
 
 dev_dependencies:
   flutter_test:
@@ -35,6 +44,6 @@ dev_dependencies:
 flutter:
   uses-material-design: true
 
-  # The fingerspelling model, its labels and its licence notice.
+  # The fingerspelling model and YAMNet, their labels and licence notices.
   assets:
     - assets/models/

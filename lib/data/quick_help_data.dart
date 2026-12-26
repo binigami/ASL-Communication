@@ -19,7 +19,9 @@ const Map<String, List<String>> quickHelpTips = {
     'The call buttons in a chat open the call screen.',
   ],
   'alerts': [
-    'Start listening is ready for the microphone, which comes later.',
+    'Start listening and ASL Coms watches for the sounds below on every '
+        'tab, while the app is open.',
+    'A sound it hears flashes the screen and buzzes the phone.',
     'Switch off the sounds you do not want to be warned about.',
     'Vibration strength and Flash speed change how an alert feels.',
     'Test alert shows the flashing screen for the sound you pick.',

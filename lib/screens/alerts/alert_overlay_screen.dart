@@ -1,20 +1,18 @@
 // The full screen alert. The background flashes between the color of the
-// sound and white, and the phone buzzes on the same beat, so a deaf user
-// notices it without any sound. Test alert opens this page today; once the
-// microphone and the sound model are added, a real sound will open exactly
-// the same page.
+// sound and white, the phone buzzes and, when the user switched it on, the
+// torch blinks, all on the same beat, so a deaf user notices it without any
+// sound. A real sound heard by SoundDetectionService opens this page (HomeShell
+// pushes it over any tab), and Test alert opens exactly the same page.
 
 // Timer comes from dart:async and drives the flashing and the buzzing.
 import 'dart:async';
-
-// HapticFeedback comes from flutter/services.dart and buzzes the phone.
-import 'package:flutter/services.dart';
 
 import 'package:flutter/material.dart';
 
 import 'package:final_project/data/alert_store.dart';
 import 'package:final_project/data/sound_categories.dart';
 import 'package:final_project/models/sound_event.dart';
+import 'package:final_project/services/alert_feedback_service.dart';
 import 'package:final_project/theme/app_colors.dart';
 
 /// The flashing alert page for one sound.
@@ -30,6 +28,14 @@ class AlertOverlayScreen extends StatefulWidget {
 
   /// True when the alert came from the Test alert button.
   final bool isTest;
+
+  /// How many alert pages are open right now. HomeShell reads it, so a
+  /// second sound heard while an alert is already up does not stack a
+  /// second alert on top of the first.
+  static int openCount = 0;
+
+  /// True while an alert page is on screen.
+  static bool get isShowing => openCount > 0;
 
   @override
   State<AlertOverlayScreen> createState() => _AlertOverlayScreenState();
@@ -49,6 +55,7 @@ class _AlertOverlayScreenState extends State<AlertOverlayScreen> {
   @override
   void initState() {
     super.initState();
+    AlertOverlayScreen.openCount++;
     AlertStore.instance.addEvent(
       SoundEvent(
         categoryId: widget.category.id,
@@ -57,11 +64,15 @@ class _AlertOverlayScreenState extends State<AlertOverlayScreen> {
       ),
     );
     _startFlashing();
+    // The first beat comes straight away, not one interval later.
+    _signalBeat();
   }
 
   @override
   void dispose() {
+    AlertOverlayScreen.openCount--;
     _stopFlashing();
+    AlertFeedbackService.instance.stopAll();
     super.dispose();
   }
 
@@ -78,25 +89,24 @@ class _AlertOverlayScreenState extends State<AlertOverlayScreen> {
   void _startFlashing() {
     Duration interval = flashInterval(AlertStore.instance.flashSpeed);
     _flashTimer = Timer.periodic(interval, (Timer timer) {
-      _buzzPhone();
       setState(() {
         _showColor = !_showColor;
       });
+      _signalBeat();
     });
   }
 
-  /// Buzzes the phone as strongly as the user asked for in the settings.
-  void _buzzPhone() {
-    double strength = AlertStore.instance.vibrationStrength;
-    if (strength < 0.34) {
-      HapticFeedback.lightImpact();
-      return;
+  /// Buzzes on every coloured beat, as strongly as the user asked for, and
+  /// keeps the torch in step with the colour.
+  void _signalBeat() {
+    AlertStore store = AlertStore.instance;
+    Duration beat = flashInterval(store.flashSpeed);
+    if (_showColor) {
+      AlertFeedbackService.instance.pulse(store.vibrationStrength, beat);
     }
-    if (strength < 0.67) {
-      HapticFeedback.mediumImpact();
-      return;
+    if (store.flashlightOn) {
+      AlertFeedbackService.instance.setTorch(_showColor);
     }
-    HapticFeedback.heavyImpact();
   }
 
   /// Closes the alert and goes back to the page underneath.
@@ -188,12 +198,11 @@ class _AlertOverlayScreenState extends State<AlertOverlayScreen> {
                       _clockTime(),
                       style: TextStyle(color: foreground, fontSize: 22),
                     ),
-                    if (widget.isTest) const SizedBox(height: 8),
-                    if (widget.isTest)
-                      Text(
-                        'Test alert',
-                        style: TextStyle(color: foreground, fontSize: 16),
-                      ),
+                    const SizedBox(height: 8),
+                    Text(
+                      widget.isTest ? 'Test alert' : 'Heard by the microphone',
+                      style: TextStyle(color: foreground, fontSize: 16),
+                    ),
                   ],
                 ),
               ),

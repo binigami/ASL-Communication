@@ -5,11 +5,16 @@
 // The words arrive while the person is still talking (partial results), so
 // the reply box fills in live, and listening stops by itself after a short
 // pause.
+//
+// The sound alerts listen to the same microphone, and Android gives it to
+// one listener at a time, so the sound alerts are paused while the reply is
+// being heard and resumed afterwards.
 
 import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 
 import 'package:final_project/data/profile_store.dart';
+import 'package:final_project/services/sound_detection_service.dart';
 import 'package:final_project/services/text_to_speech_service.dart';
 
 /// Turns 'en-US' into 'en_US', the form speech_to_text uses for locales.
@@ -43,12 +48,15 @@ class SpeechToTextService {
     try {
       SpeechToText speech = _speech ??= SpeechToText();
       _onDone = onDone;
+      await SoundDetectionService.instance.suspend();
       // initialize() asks for the microphone permission the first time.
       bool isReady = await speech.initialize(
         onStatus: _onStatus,
         onError: (error) => _finish(),
       );
       if (!isReady) {
+        _onDone = null;
+        await SoundDetectionService.instance.resume();
         return false;
       }
       String language = languageCodeFromOption(
@@ -68,6 +76,7 @@ class SpeechToTextService {
       return true;
     } catch (error) {
       _onDone = null;
+      await SoundDetectionService.instance.resume();
       return false;
     }
   }
@@ -92,7 +101,11 @@ class SpeechToTextService {
   /// Tells the screen, once, that listening has ended.
   void _finish() {
     void Function()? done = _onDone;
+    if (done == null) {
+      return;
+    }
     _onDone = null;
-    done?.call();
+    SoundDetectionService.instance.resume();
+    done();
   }
 }

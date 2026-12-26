@@ -224,6 +224,7 @@ void main() {
       store.setVibrationStrength(0.9);
       store.setFlashSpeed(0.2);
       store.setScreenFlashOn(false);
+      store.setFlashlightOn(true);
       store.setCategoryEnabled('doorbell', false);
       store.addEvent(
         SoundEvent(
@@ -240,6 +241,7 @@ void main() {
       expect(loaded.vibrationStrength, 0.9);
       expect(loaded.flashSpeed, 0.2);
       expect(loaded.screenFlashOn, isFalse);
+      expect(loaded.flashlightOn, isTrue);
       expect(loaded.isCategoryEnabled('doorbell'), isFalse);
       expect(loaded.isCategoryEnabled('siren'), isTrue);
       expect(loaded.recentEvents.length, 1);

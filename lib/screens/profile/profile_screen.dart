@@ -484,7 +484,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             onChanged: _onSpeechRateChanged,
           ),
           const Text(
-            'Used by text-to-speech in a later version.',
+            'Used by Speak and Read aloud, and by the reply microphone.',
             style: TextStyle(color: AppColors.textMuted, fontSize: 13),
           ),
         ],
@@ -501,7 +501,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
         onChanged: _onDeveloperModeChanged,
         title: const Text('Developer mode'),
         subtitle: const Text(
-          'Shows model confidence on camera screens (later)',
+          'Shows model confidence on camera screens and what the '
+          'microphone hears on Alerts',
         ),
       ),
     );

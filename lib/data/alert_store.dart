@@ -5,7 +5,9 @@
 // sounds the user chose to watch are still chosen after a restart.
 //
 // isListening is deliberately not saved: the microphone has to be started
-// again by hand after a restart, so remembering "on" would be a lie.
+// again by hand after a restart, so remembering "on" would be a lie. It is
+// the user's switch; SoundDetectionService says what the microphone is
+// really doing.
 
 import 'dart:async';
 
@@ -38,6 +40,10 @@ class AlertStore {
   /// True while the alert screen may flash the whole screen.
   bool screenFlashOn = true;
 
+  /// True while the alert screen may blink the phone's torch as well. Off
+  /// by default, because a torch blinking in a dark room surprises people.
+  bool flashlightOn = false;
+
   /// The last alerts, newest first.
   final List<SoundEvent> recentEvents = [];
 
@@ -61,6 +67,7 @@ class AlertStore {
       vibrationStrength = jsonDouble(settings, 'vibrationStrength', 0.5);
       flashSpeed = jsonDouble(settings, 'flashSpeed', 0.5);
       screenFlashOn = jsonBool(settings, 'screenFlashOn', true);
+      flashlightOn = jsonBool(settings, 'flashlightOn', false);
       // A category that is missing from the save, because it was added to
       // the app later, keeps its default of switched on.
       Object? saved = settings['enabledCategories'];
@@ -97,6 +104,7 @@ class AlertStore {
       'vibrationStrength': vibrationStrength,
       'flashSpeed': flashSpeed,
       'screenFlashOn': screenFlashOn,
+      'flashlightOn': flashlightOn,
       'enabledCategories': categoryMap,
     });
 
@@ -140,6 +148,12 @@ class AlertStore {
     unawaited(save());
   }
 
+  /// Switches the blinking torch on or off.
+  void setFlashlightOn(bool isOn) {
+    flashlightOn = isOn;
+    unawaited(save());
+  }
+
   /// Adds one alert to the top of the log and drops the oldest entries,
   /// so the list never grows past 50.
   void addEvent(SoundEvent event) {
@@ -164,6 +178,7 @@ class AlertStore {
     vibrationStrength = 0.5;
     flashSpeed = 0.5;
     screenFlashOn = true;
+    flashlightOn = false;
     recentEvents.clear();
     for (SoundCategory category in soundCategories) {
       enabledCategories[category.id] = true;

@@ -1,14 +1,20 @@
-// The Alerts tab: the listening switch, the level meter, the six sound
-// switches, the alert style settings, the Test alert button and the log of
-// recent alerts. Nothing listens to the microphone yet, so the page says
-// so with a Preview tag and the meter stays flat instead of faking levels.
+// The Alerts tab: the listening switch, the live level meter, the six
+// sound switches, the alert style settings, the Test alert button and the
+// log of recent alerts.
+//
+// The listening itself lives in SoundDetectionService, not on this page,
+// so it carries on while the user is on another tab. This page only starts
+// and stops it and shows what it is doing.
 
 import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import 'package:final_project/data/alert_store.dart';
+import 'package:final_project/data/profile_store.dart';
 import 'package:final_project/data/sound_categories.dart';
 import 'package:final_project/models/sound_event.dart';
 import 'package:final_project/screens/alerts/alert_overlay_screen.dart';
+import 'package:final_project/services/sound_detection_service.dart';
 import 'package:final_project/theme/app_colors.dart';
 import 'package:final_project/widgets/app_card.dart';
 import 'package:final_project/widgets/asl_header.dart';
@@ -16,31 +22,6 @@ import 'package:final_project/widgets/outlined_action_button.dart';
 import 'package:final_project/widgets/section_label.dart';
 import 'package:final_project/widgets/sound_meter.dart';
 import 'package:final_project/widgets/tag_pill.dart';
-
-/// The flat levels the meter shows while nothing is listening. They are
-/// all the same, because a moving bar would pretend to hear something.
-const List<double> restingSoundLevels = [
-  0.05,
-  0.05,
-  0.05,
-  0.05,
-  0.05,
-  0.05,
-  0.05,
-  0.05,
-  0.05,
-  0.05,
-  0.05,
-  0.05,
-  0.05,
-  0.05,
-  0.05,
-  0.05,
-  0.05,
-  0.05,
-  0.05,
-  0.05,
-];
 
 /// The Sound Alerts page.
 class SoundAlertsScreen extends StatefulWidget {
@@ -57,8 +38,22 @@ class _SoundAlertsScreenState extends State<SoundAlertsScreen> {
 
   /// Switches listening on and off.
   void _toggleListening() {
+    SoundDetectionService service = SoundDetectionService.instance;
+    bool turnOn = !service.isWanted;
     setState(() {
-      AlertStore.instance.isListening = !AlertStore.instance.isListening;
+      AlertStore.instance.isListening = turnOn;
+    });
+    if (turnOn) {
+      service.start();
+    } else {
+      service.stop();
+    }
+  }
+
+  /// Switches the blinking torch on and off.
+  void _onFlashlightToggled(bool isOn) {
+    setState(() {
+      AlertStore.instance.setFlashlightOn(isOn);
     });
   }
 
@@ -154,88 +149,176 @@ class _SoundAlertsScreenState extends State<SoundAlertsScreen> {
   }
 
   /// Returns the status line under the listening button.
-  String _listeningStatus() {
-    if (AlertStore.instance.isListening) {
-      return 'Listening…';
+  String _listeningStatus(SoundListeningStatus status) {
+    switch (status) {
+      case SoundListeningStatus.starting:
+        return 'Starting the microphone…';
+      case SoundListeningStatus.listening:
+        return 'Listening…';
+      case SoundListeningStatus.paused:
+        return 'Paused while another feature uses the microphone';
+      case SoundListeningStatus.denied:
+        return 'Microphone permission needed';
+      case SoundListeningStatus.deniedForever:
+        return 'Microphone is turned off for ASL Coms';
+      case SoundListeningStatus.unavailable:
+        return 'The microphone is not available on this device';
+      case SoundListeningStatus.off:
+        return 'Not listening';
     }
-    return 'Not listening';
   }
 
-  /// Returns the text of the listening button.
-  String _listeningButtonLabel() {
-    if (AlertStore.instance.isListening) {
-      return 'Stop listening';
+  /// Returns the line under the status, which explains what to do next.
+  String _listeningHint(SoundListeningStatus status) {
+    if (status == SoundListeningStatus.denied) {
+      return 'ASL Coms listens for alarms, sirens and the doorbell. '
+          'Nothing is recorded or sent anywhere.';
     }
-    return 'Start listening';
+    if (status == SoundListeningStatus.deniedForever) {
+      return 'Turn the microphone on in Settings, then come back.';
+    }
+    return 'Works on every tab while ASL Coms is open. '
+        'Nothing is recorded or sent anywhere.';
   }
 
-  /// Builds the big listening button and its Preview tag.
+  /// Returns the extra button for a refused permission, or null.
+  Widget? _permissionAction(SoundListeningStatus status) {
+    if (status == SoundListeningStatus.denied) {
+      return TextButton(
+        onPressed: SoundDetectionService.instance.start,
+        child: const Text('Allow'),
+      );
+    }
+    if (status == SoundListeningStatus.deniedForever) {
+      return TextButton(
+        onPressed: () => openAppSettings(),
+        child: const Text('Open settings'),
+      );
+    }
+    return null;
+  }
+
+  /// Builds the big listening button and the line that says what the
+  /// microphone is doing.
   Widget _buildListeningCard() {
-    return AppCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    return ValueListenableBuilder<SoundListeningStatus>(
+      valueListenable: SoundDetectionService.instance.status,
+      builder: (BuildContext context, SoundListeningStatus status, Widget? _) {
+        bool isWanted = SoundDetectionService.instance.isWanted;
+        bool isLive = status == SoundListeningStatus.listening;
+        Widget? action = _permissionAction(status);
+        return AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Expanded(child: SectionLabel(text: 'Sound detection')),
-              const TagPill(text: 'Preview'),
-            ],
-          ),
-          const SizedBox(height: 10),
-          SizedBox(
-            width: double.infinity,
-            child: ElevatedButton.icon(
-              onPressed: _toggleListening,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primary,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                minimumSize: const Size(0, 64),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                textStyle: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
+              Row(
+                children: [
+                  const Expanded(child: SectionLabel(text: 'Sound detection')),
+                  if (isLive) const TagPill(text: 'Live'),
+                ],
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: _toggleListening,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: isWanted
+                        ? AppColors.primaryDark
+                        : AppColors.primary,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    minimumSize: const Size(0, 64),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    textStyle: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  icon: Icon(isWanted ? Icons.hearing_disabled : Icons.hearing),
+                  label: Text(isWanted ? 'Stop listening' : 'Start listening'),
                 ),
               ),
-              icon: const Icon(Icons.hearing),
-              label: Text(_listeningButtonLabel()),
-            ),
+              const SizedBox(height: 10),
+              Text(
+                _listeningStatus(status),
+                style: const TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                _listeningHint(status),
+                style: const TextStyle(
+                  color: AppColors.textMuted,
+                  fontSize: 12,
+                ),
+              ),
+              ?action,
+            ],
           ),
-          const SizedBox(height: 10),
-          Text(
-            _listeningStatus(),
-            style: const TextStyle(
-              color: AppColors.textPrimary,
-              fontSize: 15,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            'Microphone detection comes in a later version.',
-            style: TextStyle(color: AppColors.textMuted, fontSize: 12),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 
-  /// Builds the level meter card.
+  /// Builds the level meter card. Only the meter rebuilds when a new level
+  /// arrives, about twelve times a second, not the whole page.
   Widget _buildMeterCard() {
+    SoundDetectionService service = SoundDetectionService.instance;
+    bool showDetails = ProfileStore.instance.currentProfile.developerMode;
     return AppCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SectionLabel(text: 'Sound level'),
           const SizedBox(height: 10),
-          const SoundMeter(levels: restingSoundLevels),
-          const SizedBox(height: 8),
-          const Text(
-            'Live level appears when sound detection is added.',
-            style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+          ValueListenableBuilder<List<double>>(
+            valueListenable: service.levels,
+            builder: (BuildContext context, List<double> levels, Widget? _) {
+              return SoundMeter(levels: levels);
+            },
           ),
+          const SizedBox(height: 8),
+          ValueListenableBuilder<SoundListeningStatus>(
+            valueListenable: service.status,
+            builder:
+                (BuildContext context, SoundListeningStatus status, Widget? _) {
+                  String text = 'Start listening to see the level.';
+                  if (status == SoundListeningStatus.listening) {
+                    text = 'Live level from the microphone.';
+                  }
+                  return Text(
+                    text,
+                    style: const TextStyle(
+                      color: AppColors.textMuted,
+                      fontSize: 12,
+                    ),
+                  );
+                },
+          ),
+          // Developers tuning the thresholds want to see what YAMNet hears.
+          if (showDetails)
+            ValueListenableBuilder<String>(
+              valueListenable: service.loudestSound,
+              builder: (BuildContext context, String sound, Widget? _) {
+                return Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    sound.isEmpty ? 'Hearing: —' : 'Hearing: $sound',
+                    style: const TextStyle(
+                      color: AppColors.textMuted,
+                      fontSize: 12,
+                      fontFamily: 'monospace',
+                    ),
+                  ),
+                );
+              },
+            ),
         ],
       ),
     );
@@ -336,13 +419,11 @@ class _SoundAlertsScreenState extends State<SoundAlertsScreen> {
             title: const Text('Screen flash'),
             contentPadding: EdgeInsets.zero,
           ),
-          // onChanged is null, which greys the switch out. The torch needs
-          // a package we are not allowed to add yet.
-          const SwitchListTile(
-            value: false,
-            onChanged: null,
-            title: Text('Flashlight'),
-            subtitle: Text('Comes with the sound detection update'),
+          SwitchListTile(
+            value: store.flashlightOn,
+            onChanged: _onFlashlightToggled,
+            title: const Text('Flashlight'),
+            subtitle: const Text('Blinks the torch with the screen'),
             contentPadding: EdgeInsets.zero,
           ),
         ],
@@ -499,6 +580,9 @@ class _SoundAlertsScreenState extends State<SoundAlertsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Reading the route makes this page rebuild when an alert page on top
+    // of it closes, so an alert heard on another tab is already in the log.
+    ModalRoute.of(context);
     return Column(
       children: [
         const AslHeader(title: 'Sound Alerts', pageKey: 'alerts'),

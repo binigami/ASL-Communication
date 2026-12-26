@@ -40,7 +40,7 @@
 | `pubspec.yaml` SDK constraint | `sdk: ^3.13.4` |
 | Flutter SDK constraint | *not declared* (only the Dart `sdk:` bound exists) |
 | `flutter analyze` | **No issues found!** — exit code 0 |
-| `flutter test` | **All tests passed!** — 211 tests, exit code 0 |
+| `flutter test` | **All tests passed!** — 232 tests, exit code 0 |
 | `flutter build apk --debug` | **✓ Built build/app/outputs/flutter-apk/app-debug.apk** |
 | Lints | `package:flutter_lints/flutter.yaml`, no rule overrides |
 | Analyzer excludes | `build/`, `android/`, `ios/`, `web/`, `windows/`, `macos/`, `linux/` |
@@ -54,14 +54,14 @@ with `tester.ensureVisible()` the way a real user reaches them.
 
 | Area | Files | Lines |
 | --- | --- | --- |
-| `lib/` | 85 Dart files | 14,970 |
-| `test/` | 18 test files + 3 helpers (`test_helpers`, `platform_fakes`, `flutter_test_config`) | 4,939 |
+| `lib/` | 90 Dart files | 15,996 |
+| `test/` | 19 test files + 3 helpers (`test_helpers`, `platform_fakes`, `flutter_test_config`) | 5,433 |
 
 ---
 
 ## 3. Dependencies — Current Reality
 
-Six third-party packages: one from Phase 1, five from Phase 2.
+Nine third-party packages: one from Phase 1, five from Phase 2, three from Phase 3.
 
 ```yaml
 environment:
@@ -75,7 +75,10 @@ dependencies:
   flutter_litert: ^4.5.0       # 4.5.0 — LiteRT (TFLite) inference, IsolateInterpreter
   flutter_tts: ^4.2.5          # 4.2.5 — Speak / Read aloud
   speech_to_text: ^7.5.0       # 7.5.0 — reply microphone on Translate
-  permission_handler: ^13.1.1  # 13.1.1 — camera permission + Open settings
+  permission_handler: ^13.1.1  # 13.1.1 — camera/mic permission + Open settings
+  record: ^7.2.0               # 7.2.0 — 16 kHz PCM microphone stream for YAMNet
+  vibration: ^3.3.0            # 3.3.0 — alert buzz at the slider's amplitude
+  torch_light: ^2.0.0          # 2.0.0 — blinking torch on alerts
 
 dev_dependencies:
   flutter_test:
@@ -95,9 +98,11 @@ flutter:
 | `asl_fingerspelling_mobilenet_v2.tflite` | 9 MB MobileNetV2 fingerspelling classifier. Input `1×160×160×3` float32 RGB 0–255 (it rescales itself), output `1×28` softmax. |
 | `asl_labels.txt` | 28 labels in output order: `A`–`Z`, `del`, `space` |
 | `LICENSE_model.txt` | Source ([priyanka-maz/sign-language-detection](https://github.com/priyanka-maz/sign-language-detection), MIT) and the MIT notice |
+| `yamnet.tflite` | 4.1 MB YAMNet (Google, Apache-2.0, MediaPipe float32 build). Input `[15600]` float32 samples (0.975 s, 16 kHz, −1..1), output `1×521` AudioSet scores. |
+| `yamnet_labels.txt` | 521 AudioSet display names in output order (from `yamnet_class_map.csv`) |
+| `LICENSE_yamnet.txt` | Sources and the Apache-2.0 notice |
 
-Still absent: `web_socket_channel`, `flutter_webrtc`, `url_launcher`, a vibration and a
-torch plugin, a microphone-stream plugin, and the YAMNet model (Phases 3–5).
+Still absent: `web_socket_channel`, `flutter_webrtc` and `url_launcher` (Phases 4–5).
 
 ---
 
@@ -246,12 +251,17 @@ ASL-Communication/
 │   │   ├── app_motion.dart             (44)   4 durations, 2 curves, Hero tags
 │   │   └── app_theme.dart              (72)   the one light ThemeData
 │   │
-│   ├── services/                       5 files — Phase 2 ML + speech
+│   ├── services/                       10 files — Phase 2 ML + speech, Phase 3 sound
 │   │   ├── sign_classifier.dart        (152)  loads the .tflite once, isolate inference
 │   │   ├── camera_frame_converter.dart (210)  YUV/BGRA → cropped, rotated 160×160 RGB
 │   │   ├── prediction_smoother.dart    (113)  N agreeing frames → one committed label
 │   │   ├── text_to_speech_service.dart (64)   flutter_tts with the profile's voice
-│   │   └── speech_to_text_service.dart (98)   speech_to_text with live partial results
+│   │   ├── speech_to_text_service.dart (~110) speech_to_text; borrows the mic from alerts
+│   │   ├── audio_math.dart             (60)   PCM16 → samples, RMS → meter level
+│   │   ├── sound_event_detector.dart   (185)  AudioSet names → 6 categories, streaks, cool-down
+│   │   ├── yamnet_classifier.dart      (95)   loads YAMNet once, isolate inference
+│   │   ├── sound_detection_service.dart (402) app-wide mic → YAMNet → onDetection + meter
+│   │   └── alert_feedback_service.dart (129)  vibration amplitude + torch
 │   │
 │   └── widgets/                        15 reusable widgets
 │       ├── app_card.dart               (40)
@@ -289,8 +299,9 @@ ASL-Communication/
     ├── camera_frame_converter_test.dart (164) Phase 2
     ├── speech_services_test.dart       (62)   Phase 2
     ├── sign_classifier_test.dart       (33)   Phase 2 — runs the real model
+    ├── sound_detection_test.dart       (208)  Phase 3 — includes the real YAMNet
     ├── test_helpers.dart               (95)   store resets + mock storage
-    ├── platform_fakes.dart             (102)  fake permission / TTS / STT channels
+    ├── platform_fakes.dart             (204)  fake permission/TTS/STT/vibration/torch + FakeMicrophone
     └── flutter_test_config.dart        (15)   installs the fakes before every test
 ```
 
@@ -333,7 +344,9 @@ ASL-Communication/
 
 ### State management — confirmed, as specified
 
-- **26** files extend `StatefulWidget`; **103** `setState(` call sites.
+- **26** files extend `StatefulWidget`; **104** `setState(` call sites. Phase 3 also uses
+  Flutter's built-in `ValueNotifier` + `ValueListenableBuilder` (still no package) so
+  only the meter rebuilds ~12 times a second, not the whole Alerts page.
 - **7** plain Dart singleton stores, every one shaped as
   `static final X instance = X._internal();` + a private `X._internal()` constructor.
 - **No Provider, Riverpod, Bloc, GetX, get_it, MobX or Redux** — verified by grep over
@@ -344,7 +357,8 @@ ASL-Communication/
   global state in `setUp`, keeping the tests independent of each other.
 - Phase 2 added **services** in the same shape (`TextToSpeechService.instance`,
   `SpeechToTextService.instance`, `SignClassifier.instance`) plus two plain-Dart
-  helpers (`PredictionSmoother`, `convertFrameToModelInput`). Screens still just call
+  helpers (`PredictionSmoother`, `convertFrameToModelInput`). Phase 3 added
+  `SoundDetectionService`, `YamnetClassifier` and `AlertFeedbackService` the same way. Screens still just call
   them and `setState()`; the camera itself lives inside one `StatefulWidget`,
   `SignCameraView`.
 
@@ -534,7 +548,7 @@ These are the standing rules for every file in `lib/`:
 | 2 | **Learn** | Lessons tab, `PageView` lesson walkthrough, quiz tab, result screen, progress tab, camera practice | Quizzes, scoring, mistake tracking and weakest-sign ranking are **fully real**. Camera practice **checks the user's sign with the live model** (Phase 2). |
 | 3 | **Dictionary** | 3-column grid, search + category + hands filters, favorites chip, detail page with replay, side-by-side compare, Find by Camera | Search, filtering, favorites and compare are **fully real**; Find by Camera opens the sign it recognises (Phase 2). All 46 signs share `placeholderNotes` ("Handshape notes coming soon.") and `placeholderSteps`; images are drawn `SignPlaceholderImage` boxes. |
 | 4 | **SOS** | Speak (real TTS since Phase 2), I AM DEAF badge, auto-scaled message canvas, animated 180° flip, fingerspell slideshow, 6 colour-coded phrase categories, emergency sheet, **Emergency button pinned to the bottom** | Phrases, badge, flip and the timed fingerspelling slideshow are **fully real**, and saved phrases now survive a restart. "Call 1122 (Rescue)", "Call 15 (Police)" and the text-contact button are snackbar stubs — no `tel:`/`sms:` intent yet. |
-| 5 | **Alerts** | Listening toggle, level meter, 6 category switches, vibration/flash sliders, test alert, 50-entry log | Settings and log are **fully real and persisted**, as is the full-screen flashing `AlertOverlayScreen` (with real `HapticFeedback`). Nothing touches the microphone; the meter is flat; the Flashlight switch is deliberately disabled (`onChanged: null`). |
+| 5 | **Alerts** | Listening toggle, level meter, 6 category switches, vibration/flash sliders, test alert, 50-entry log | **Fully real since Phase 3:** the microphone is scored by YAMNet; a detected sound opens the flashing alert over any tab, with real vibration strength and an optional blinking torch; live meter; settings (now including Flashlight) and the log persist. Only while the app is open. |
 | — | **Profile** | Name, hearing status, badge text, emergency contact, speech language + rate, developer mode, About card with Group 18 | Form, validation **and saving** are fully real — the profile now survives a restart. |
 
 ### Mock inventory (exact strings in the code)
@@ -549,13 +563,13 @@ Removed in Phase 2: the three camera placeholders, all three
 - `'Image coming soon'` — `sign_placeholder_image.dart:154`
 - `placeholderNotes` / `placeholderSteps` — `sign_data.dart:9–14`
 - `sampleCaption = 'Hi Alex, how are you?'` — `call_screen.dart:24`
-- `restingSoundLevels` — 20 flat values of `0.05` — `sound_alerts_screen.dart:22`
 
 ---
 
 ## 10. Target Backend & ML Plan
 
-This is the contract for Phases 1–5. 10.1 (Phase 1), 10.2 and 10.3 (Phase 2) are built.
+This is the contract for Phases 1–5. 10.1 (Phase 1), 10.2 and 10.3 (Phase 2) and 10.4
+(Phase 3) are built.
 
 ### 10.1 Local persistence — `shared_preferences` ✅ **done in Phase 1**
 
@@ -612,17 +626,39 @@ camera frame (YUV420 / BGRA, sideways)
 - If the phone has no voice or recogniser for the language, the screen says
   "… is not available on this phone" and does not crash.
 
-### 10.4 Environmental sound alerts — YAMNet
+### 10.4 Environmental sound alerts — YAMNet ✅ **done in Phase 3**
 
-- A microphone stream feeds **YAMNet `.tflite`** through `flutter_litert`, mapping its
-  AudioSet classes onto our six `soundCategories`.
-- A detection above threshold, for an enabled category, pushes a real `SoundEvent` into
-  `AlertStore` and launches `AlertOverlayScreen` — which already flashes at
-  `flashInterval(flashSpeed)` and buzzes via `HapticFeedback`.
-- `vibrationStrength` drives a real vibration plugin; the currently-disabled
-  **Flashlight** switch gets wired to a torch plugin and blinks in step with the flash.
-- The flat `restingSoundLevels` constant is replaced by the live amplitude stream.
-- Requires `RECORD_AUDIO`, `VIBRATE` and `FLASHLIGHT` in the manifest.
+```
+record: 16 kHz mono PCM16, auto-gain / echo cancel / noise suppression off
+  → pcm16ToSamples + meterLevel        (live 20-bar meter, ~12 updates/s)
+  → 0.975 s windows every 0.5 s        (15,600 samples, hop 8,000)
+  → YamnetClassifier.score             (isolate, 521 AudioSet scores)
+  → SoundEventDetector.add             (rules below, 15 s cool-down, enabled only)
+  → HomeShell → AlertOverlayScreen(isTest: false) over any tab
+```
+
+| Category | AudioSet names | Threshold | Windows in a row |
+| --- | --- | --- | --- |
+| smoke | Smoke detector, smoke alarm · Fire alarm | 0.30 | 2 |
+| siren | Siren · Civil defense siren · Police car / Ambulance / Fire engine (siren) · Emergency vehicle | 0.30 | 2 |
+| doorbell | Doorbell · Ding-dong | 0.35 | 1 |
+| knocking | Knock | 0.40 | 1 |
+| baby | Baby cry, infant cry | 0.35 | 2 |
+| shouting | Shout · Yell · Screaming · Children shouting · Bellow | 0.40 | 2 |
+
+- These thresholds are first guesses that still need tuning on a phone with real
+  recordings. Developer mode shows "Hearing: <loudest AudioSet name> <score>" on the
+  Alerts page for exactly that.
+- `AlertFeedbackService`: amplitude = 1 + strength × 254 on phones with amplitude
+  control, otherwise a buzz of 80–400 ms (never longer than 80% of the beat);
+  `HapticFeedback` as the fallback. The torch follows the flash colour when
+  `flashlightOn` is set, and is always switched off when the alert closes.
+- Listening runs **only while the app is open**: the microphone closes when the app goes
+  to the background and reopens when it returns. Background listening would need an
+  Android foreground service of type `microphone`, which is out of scope.
+- Speech to text and the sound alerts share the microphone: `SpeechToTextService` calls
+  `suspend()` / `resume()`.
+- Needs `RECORD_AUDIO`, `VIBRATE` and `FLASHLIGHT`, all declared since Phase 1.
 
 ### 10.5 Real-time backend — WebSockets
 
@@ -652,7 +688,7 @@ camera frame (YUV420 / BGRA, sideways)
 
 ---
 
-## 11. Known Gaps After Phase 2
+## 11. Known Gaps After Phase 3
 
 Phase 1 closed the configuration, persistence and polish gaps. What is left is the
 real-integration work of Phases 2–6, plus a short tail of housekeeping.
@@ -681,20 +717,28 @@ real-integration work of Phases 2–6, plus a short tail of housekeeping.
    model.
 9. ~~No bundled assets~~ → `assets/models/` with the model, labels and licence.
 
+### Closed in Phase 3
+
+10. ~~Nothing touches the microphone; flat meter; disabled Flashlight~~ → YAMNet sound
+    alerts on every tab, live meter, real vibration strength, working torch. 21 new or
+    rewritten tests, including the real YAMNet hearing a synthetic smoke alarm.
+
 ### Still open
 
-1. **No sound detection, sockets or WebRTC** — Phases 3–5.
-2. **Phase 2 has not run on a real phone yet** — no device was connected. Camera
-   orientation, recognition quality and the smoother thresholds need a real-device pass.
-   iOS also still needs the permission_handler Podfile macros.
-3. All 46 signs still share `placeholderNotes` / `placeholderSteps`, and images are
+1. **No sockets or WebRTC** — Phases 4–5.
+2. **Phases 2 and 3 have not run on a real phone yet** — no device was connected. Camera
+   orientation, sign recognition quality, the smoother thresholds and the sound
+   thresholds all need a real-device pass. iOS also still needs the permission_handler
+   Podfile macros (camera, microphone, speech).
+3. Sound alerts only work while the app is open (no foreground service).
+4. All 46 signs still share `placeholderNotes` / `placeholderSteps`, and images are
    still drawn `SignPlaceholderImage` boxes (Phase 6).
-4. **Light theme only; no dark mode** — deliberately out of scope, matching Phase 0's
+5. **Light theme only; no dark mode** — deliberately out of scope, matching Phase 0's
    single light palette.
-5. `README.md` is still the 17-line Flutter stub; `LECTURE_MAP.md` does not exist (Phase 6).
-6. Release builds are signed with the **debug** keystore (Phase 6).
-7. Phase 5 will need `MODIFY_AUDIO_SETTINGS` and `ACCESS_NETWORK_STATE` added to the
+6. `README.md` is still the 17-line Flutter stub; `LECTURE_MAP.md` does not exist (Phase 6).
+7. Release builds are signed with the **debug** keystore (Phase 6).
+8. Phase 5 will need `MODIFY_AUDIO_SETTINGS` and `ACCESS_NETWORK_STATE` added to the
    manifest for `flutter_webrtc`.
-8. `ChatStore` writes all three of its lists on every single message. That is fine at
+9. `ChatStore` writes all three of its lists on every single message. That is fine at
    storyboard size and will stop mattering when the WebSocket server takes ownership of
    contacts and messages in Phase 4; it is not worth optimising before then.

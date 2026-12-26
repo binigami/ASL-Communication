@@ -57,7 +57,8 @@ class UserProfile {
   /// How fast the voice will read text out, from 0.25 to 1.0.
   final double speechRate;
 
-  /// Shows extra model details on the camera screens of a later version.
+  /// Shows the raw model numbers: confidence and latency on the camera
+  /// screens, and the loudest sound YAMNet hears on the Alerts page.
   final bool developerMode;
 
   /// Turns the profile into the map that gets saved.

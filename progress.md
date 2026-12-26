@@ -1,19 +1,19 @@
 # ASL Coms — Development Progress Tracker
 
-**Current state:** Phases 0–2 done. Live camera sign recognition, text to speech and
-speech to text work; sound alerts, backend and calls are still mocked.
-**Last updated:** Phase 2 complete, 2026-12-26
+**Current state:** Phases 0–3 done. Live camera sign recognition, text to speech, speech
+to text and real sound alerts work; the backend and calls are still mocked.
+**Last updated:** Phase 3 complete, 2026-12-26
 **Toolchain:** Flutter 3.47.5 stable · Dart 3.13.4
 
 | Gate | Result |
 | --- | --- |
 | `flutter analyze` | **No issues found!** — exit 0 |
-| `flutter test` | **All tests passed!** — 211 tests — exit 0 |
-| `flutter build apk --debug` | **✓ Built app-debug.apk** (model + LiteRT native libs inside) |
-| `lib/` | 85 Dart files · 14,970 lines |
-| `test/` | 18 test files + 3 helpers · 4,939 lines |
-| Third-party packages | **6** — `shared_preferences`, `camera`, `flutter_litert`, `flutter_tts`, `speech_to_text`, `permission_handler` |
-| Real-device run | **Not yet** — no phone or emulator was connected; see Phase 2 notes |
+| `flutter test` | **All tests passed!** — 232 tests — exit 0 |
+| `flutter build apk --debug` | **✓ Built app-debug.apk** (both models + LiteRT native libs inside) |
+| `lib/` | 90 Dart files · 15,996 lines |
+| `test/` | 19 test files + 3 helpers · 5,433 lines |
+| Third-party packages | **9** — `shared_preferences`, `camera`, `flutter_litert`, `flutter_tts`, `speech_to_text`, `permission_handler`, `record`, `vibration`, `torch_light` |
+| Real-device run | **Not yet** — no phone or emulator was connected; see the Phase 2 and 3 notes |
 
 ---
 
@@ -23,7 +23,7 @@ speech to text work; sound alerts, backend and calls are still mocked.
 - [x] **Phase 1 (Frontend)** — All 6 tabs + Profile, theme, 14 reusable widgets, 7 stores, 162 tests
 - [x] **Phase 1 (Wiring)** — Android config + real `shared_preferences` persistence + UI/microinteraction polish
 - [x] **Phase 2** — Live Camera + ASL TFLite (`flutter_litert`) + TTS/STT on Translate, Camera Practice, Find by Camera
-- [ ] **Phase 3** — Real environmental sound alerts (YAMNet `.tflite` + mic stream + vibration + torch + overlay)
+- [x] **Phase 3** — Real environmental sound alerts (YAMNet `.tflite` + mic stream + vibration + torch + overlay)
 - [ ] **Phase 4** — Real-time backend (WebSockets for auth/contacts/chat + SOS `tel:`/`sms:` actions)
 - [ ] **Phase 5** — Real WebRTC voice & video calls with live sign-to-text subtitles and speech-to-text captions
 - [ ] **Phase 6** — Final cleanup, real-device testing, `README.md`, `LECTURE_MAP.md`
@@ -292,28 +292,94 @@ cancellation) · `sign_filter_test` · `word_suggester_test` · `test_helpers`.
 
 ---
 
+## ✅ DONE — Phase 3: Real Environmental Sound Alerts
+
+### 3a. The model
+
+- [x] **YAMNet** (Google, Apache-2.0), the float32 TFLite build published for MediaPipe:
+      `assets/models/yamnet.tflite` (4.1 MB) + `yamnet_labels.txt` (521 AudioSet names from
+      `yamnet_class_map.csv`) + `LICENSE_yamnet.txt`. Input: 15,600 raw samples (0.975 s of
+      16 kHz mono, −1..1). YAMNet works out the mel features itself, so the app doesn't
+      compute any. Output: 1×521 scores.
+- [x] **Verified on the computer:** silence scores "Silence 0.80". A synthetic smoke alarm
+      (3.15 kHz, ¼ s on / ¼ s off) scores **"Smoke detector, smoke alarm 0.85"**. That
+      check is now a unit test. About 126 ms per window on a laptop CPU; it runs on a
+      background isolate.
+
+### 3b. New code
+
+- [x] `services/audio_math.dart` — PCM16 → samples, RMS → a meter level from −60 to 0 dB.
+- [x] `services/sound_event_detector.dart` — maps AudioSet names onto our 6 categories.
+      Each category has a threshold and a number of windows in a row: smoke, siren, baby
+      and shouting need 2; doorbell and knock need 1, with a higher threshold. A category
+      that fired waits 15 s before it can fire again, and switched-off categories are
+      ignored.
+- [x] `services/yamnet_classifier.dart` — loads YAMNet once and scores windows on an isolate.
+- [x] `services/sound_detection_service.dart` — one app-wide listener: permission →
+      `record` 16 kHz PCM stream with auto-gain, echo cancellation and noise suppression
+      **off** → 0.975 s windows every 0.5 s → YAMNet → detector → `onDetection`. It also
+      feeds the live 20-bar meter, and "Hearing: Speech 62%" in developer mode. It closes
+      the microphone in the background and reopens it on return. Speech to text borrows
+      the microphone with `suspend()` and gives it back with `resume()`.
+- [x] `services/alert_feedback_service.dart` — `vibration`: the slider sets the amplitude
+      (1–255), or the buzz length on phones without amplitude control, falling back to
+      `HapticFeedback`. `torch_light`: switches the torch, and failures are ignored.
+
+### 3c. Screens
+
+- [x] **HomeShell** opens `AlertOverlayScreen(isTest: false)` over **any tab** when a sound
+      is detected, and never stacks a second alert on the first
+      (`AlertOverlayScreen.isShowing`).
+- [x] **Alerts page** — real Start/Stop listening with Starting / Listening / Paused /
+      permission needed (Allow) / turned off (Open settings) / unavailable states, a
+      **Live** tag, the live meter (only the meter rebuilds), and the **Flashlight switch
+      now works**. It is persisted and off by default. The Preview tag, "Microphone
+      detection comes in a later version" and the flat `restingSoundLevels` are gone. The
+      log refreshes when an alert closes.
+- [x] **Alert screen** — buzzes on every coloured beat at the slider strength, blinks the
+      torch in step when Flashlight is on, turns the torch off when dismissed, and says
+      "Heard by the microphone" for real alerts.
+- [x] Stale "later" texts fixed: the Profile speech-rate line, the developer-mode subtitle
+      and the Alerts quick help.
+
+### 3d. Platform config
+
+- [x] `record` 7.2.0, `vibration` 3.3.0, `torch_light` 2.0.0 — all minSdk ≤ 24.
+      **No new Android permissions**: `RECORD_AUDIO`, `VIBRATE` and `FLASHLIGHT` were
+      already declared, and the merged manifest is unchanged.
+- [x] iOS microphone text now also explains the sound alerts.
+
+### 3e. Tests — 232 passing (+21)
+
+- [x] `platform_fakes.dart` gained fakes for the vibration and torch channels and a
+      `FakeMicrophone` that plays PCM chunks. The sound service is reset before every test.
+- [x] New `sound_detection_test` (14): PCM and meter maths, detector streaks, cool-down,
+      disabled categories, every rule's labels existing in the bundled YAMNet, vibration
+      numbers, the microphone hand-off to speech to text, and the **real YAMNet** detecting
+      the synthetic smoke alarm while silence triggers nothing.
+- [x] `sound_alerts_screen_test` rewritten and extended (21): permission states, the live
+      meter, the flashlight, motor amplitude, the torch blinking and turning off, and **a
+      smoke alarm heard while on the Dictionary tab opening the alert, alerting once
+      despite ringing on, and showing up in the log as a Sound**. A switched-off category
+      never alerts.
+- [x] `persistence_test` checks that the flashlight setting survives a restart.
+- [x] The tests caught a real bug before it shipped: the meter history was a fixed-length
+      list, so the first audio chunk would have crashed `_pushLevel` on a phone.
+
+### 3f. Still to check on a real phone (no device was available)
+
+- [ ] Play real smoke-alarm, siren, doorbell, knock, baby and shouting recordings; tune
+      the thresholds and `requiredHits` in `soundRules` with developer mode's
+      "Hearing:" line.
+- [ ] Check the torch blinking at the Fast flash speed (250 ms) and with the camera open
+      on Translate.
+- [ ] Listening only works **while the app is open**. Background listening would need an
+      Android foreground service with the `microphone` type and a notification. That is
+      a possible extension, not planned.
+
+---
+
 ## ⏳ REMAINING PHASES
-
-### Phase 3 — Real Environmental Sound Alerts
-
-- [ ] Add the microphone-stream, vibration and torch packages.
-- [ ] Bundle YAMNet `.tflite` + the AudioSet label map.
-- [ ] Build `SoundDetectionService`: mic stream → mel features → YAMNet → map AudioSet
-      classes onto our 6 categories (smoke, siren, doorbell, knocking, baby, shouting).
-- [ ] Make the `Start listening` button start a real foreground mic stream and replace the
-      flat `restingSoundLevels` with the live amplitude feed.
-- [ ] On a confident detection of an **enabled** category, push a real `SoundEvent` into
-      `AlertStore` and launch `AlertOverlayScreen`.
-- [ ] Drive real vibration from `vibrationStrength`.
-- [ ] **Enable the Flashlight switch** (today it is deliberately disabled with
-      `onChanged: null`) and blink the torch in step with the flash.
-- [ ] Remove the `'Preview'` tag and the "Microphone detection comes in a later version"
-      caption once the feature is real.
-- [ ] Verify the 50-entry log cap and persistence from Phase 1 still hold (covered by
-      `test/persistence_test.dart`).
-- [ ] Feed the live amplitude stream into `SoundMeter`, which already eases between
-      level lists so a raw stream will not make the bars jitter.
-- [ ] Test against real smoke-alarm, doorbell and siren audio on a physical device.
 
 ### Phase 4 — Real-Time Backend (WebSockets) + SOS Actions
 
@@ -403,14 +469,24 @@ cancellation) · `sign_filter_test` · `word_suggester_test` · `test_helpers`.
   added; 5 services + the shared `SignCameraView`; Translate, Camera Practice, Find by
   Camera, Chat Read aloud and SOS Speak wired. `flutter analyze` clean, `flutter test`
   211/211 green, debug APK builds. Not yet run on a real device.
+- **Phase 3 (2026-12-26)** — YAMNet (Apache-2.0) bundled and checked (it hears a
+  synthetic smoke alarm at 0.85); `record`, `vibration`, `torch_light` added; an app-wide
+  `SoundDetectionService` that opens alerts over any tab; real vibration strength and a
+  blinking torch; Alerts page fully live. `flutter analyze` clean, `flutter test`
+  232/232 green, debug APK builds with no new permissions. Not yet run on a real device.
 
 ---
 
 ## Notes for the next phase
 
-- Phase 3 can reuse the Phase 2 patterns: `SignClassifier` for loading a `.tflite` and
-  running it on an isolate, `SignCameraView`'s lifecycle / `TickerMode` handling for the
-  microphone stream, and `platform_fakes.dart` for faking the new plugins' channels.
+- Phase 4/5 can reuse the Phase 2/3 patterns: one singleton service per connection,
+  `ValueNotifier`s that screens listen to with `ValueListenableBuilder`, a factory seam
+  like `SoundDetectionService.microphoneFactory` so the tests can swap in a fake, and
+  `platform_fakes.dart` for faking new plugin channels.
+- A rule learned in Phase 3: report a state change to the UI **before** awaiting the
+  plugin that closes something, so a slow plugin cannot leave a button stuck.
+- Routes are built offstage on their first frame. A test that opens a page from a
+  stream event must pump a couple of frames before `find` can see it.
 - Any new plugin needs a fake in `test/platform_fakes.dart`. Without one, a widget test
   that touches it hangs in `pumpAndSettle`.
 

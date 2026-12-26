@@ -2,7 +2,8 @@
 // and swaps the body when the user taps a tab. The app starts on the
 // Translate tab, the front page of ASL Coms. It also lends its tab
 // switching method to TabNavigator, so a pushed screen can send the user to
-// another tab.
+// another tab. And it is where a sound heard by SoundDetectionService turns
+// into the flashing alert screen, whichever tab is open at the time.
 //
 // A tab is built the first time it is opened and then kept alive behind an
 // Offstage, so coming back to it finds the scroll position and a half
@@ -14,13 +15,17 @@
 import 'package:flutter/material.dart';
 
 import 'package:final_project/data/tab_navigator.dart';
+import 'package:final_project/data/sound_categories.dart';
 import 'package:final_project/data/tap_feedback.dart';
+import 'package:final_project/screens/alerts/alert_overlay_screen.dart';
 import 'package:final_project/screens/alerts/sound_alerts_screen.dart';
 import 'package:final_project/screens/connect/connect_screen.dart';
 import 'package:final_project/screens/dictionary/dictionary_screen.dart';
 import 'package:final_project/screens/learn/learn_screen.dart';
 import 'package:final_project/screens/sos/sos_screen.dart';
 import 'package:final_project/screens/translate/live_translator_screen.dart';
+import 'package:final_project/services/sound_detection_service.dart';
+import 'package:final_project/services/sound_event_detector.dart';
 import 'package:final_project/theme/app_colors.dart';
 
 /// The tab the app opens on. 1 is Translate, the front page.
@@ -49,6 +54,7 @@ class _HomeShellState extends State<HomeShell> {
     // Other screens cannot reach this state object, so the tab switching
     // method is handed to TabNavigator, which every screen can read.
     TabNavigator.instance.goToTab = _onTabSelected;
+    SoundDetectionService.instance.onDetection = _showSoundAlert;
   }
 
   @override
@@ -56,6 +62,7 @@ class _HomeShellState extends State<HomeShell> {
     // The method belongs to a state object that is going away, so it must
     // not be left behind in TabNavigator.
     TabNavigator.instance.goToTab = null;
+    SoundDetectionService.instance.onDetection = null;
     super.dispose();
   }
 
@@ -70,6 +77,25 @@ class _HomeShellState extends State<HomeShell> {
       _selectedIndex = index;
       _visitedIndexes.add(index);
     });
+  }
+
+  /// Opens the flashing alert for a sound the microphone heard. If an alert
+  /// is already on screen, the new one is not stacked on top of it.
+  void _showSoundAlert(SoundDetection detection) {
+    if (!mounted || AlertOverlayScreen.isShowing) {
+      return;
+    }
+    SoundCategory? category = findSoundCategory(detection.categoryId);
+    if (category == null) {
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (BuildContext routeContext) {
+          return AlertOverlayScreen(category: category, isTest: false);
+        },
+      ),
+    );
   }
 
   /// Returns the page that belongs to one tab index.

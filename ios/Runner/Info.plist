@@ -69,7 +69,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>ASL Coms reads your fingerspelling from the camera. Nothing is recorded or sent anywhere.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>ASL Coms listens to the other person's spoken reply and writes it down for you.</string>
+	<string>ASL Coms listens for alarms, sirens, the doorbell and other sounds to alert you, and writes down the other person's spoken reply. Nothing is recorded or sent anywhere.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>ASL Coms turns the other person's spoken reply into text.</string>
 </dict>
